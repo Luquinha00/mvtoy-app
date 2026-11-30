@@ -1227,3 +1227,15 @@ document.addEventListener('click',e=>{const a=e.target.closest('#edOper');if(!a)
    w.querySelector('#fop').onsubmit=async ev=>{ev.preventDefault();const v=w.querySelector('#opN').value.trim();
      const r=await rpc('mvt_admin_operador',{p_sessao:S(),p_codigo:cod,p_operador:v==='MV Toy'?'':v});if(r.erro){w.querySelector('#opM').textContent=r.erro;return}
      w.remove();await carregar(true);telaMaquina(cod)}})});
+
+// ---------- documentos da máquina (licenciamentos, compras) · só franqueador (v40) ----------
+const ROT_DOC={licenciado:'Licenciado',compra:'Compra',taxa_mensal:'Taxa mensal',insumos:'Insumos',pagamento:'Pagamento',garantia:'Garantia',vigencia:'Vigência',saida:'Saída',nao_concorrencia:'Não concorrência',uso_marca_apos:'Marca após sair',cessao:'Venda/cessão',foro:'Foro'};
+async function cardDocumentos(cod){if(D.eu.papel!=='admin')return;const L=await rpc('mvt_admin_documentos',{p_sessao:S(),p_codigo:cod});if(!Array.isArray(L)||!L.length)return;
+  if(decodeURIComponent(location.hash.slice(3))!==cod)return;
+  const box=document.createElement('div');box.className='card';
+  box.innerHTML='<h2>Contratos e documentos da máquina</h2>'+L.map(d=>{const r=d.resumo||{};
+    return `<p><b>${esc(d.titulo)}</b><br><span class="sub">${esc(d.tipo||'')} · ${esc(d.contraparte||'')} · assinado ${dataBR(d.assinado_em)}${d.vigencia_ate?' · vale até '+dataBR(d.vigencia_ate):''}</span></p>
+     <table>${Object.entries(ROT_DOC).filter(([k])=>r[k]).map(([k,n])=>`<tr><td style="width:150px"><b>${n}</b></td><td>${esc(r[k])}</td></tr>`).join('')}</table>
+     <p style="margin-top:8px">${r.drive_contrato?`<a href="${esc(r.drive_contrato)}" target="_blank" rel="noopener">Abrir contrato (Drive)</a>`:''}${r.drive_anexos?` · <a href="${esc(r.drive_anexos)}" target="_blank" rel="noopener">Anexos</a>`:''}${d.url?` · <a href="${esc(d.url)}" target="_blank" rel="noopener">Pasta</a>`:''}</p>`}).join('<hr>');
+  $('#app').appendChild(box)}
+const _telaMaq=telaMaquina;telaMaquina=function(cod){_telaMaq(cod);cardDocumentos(cod)};
