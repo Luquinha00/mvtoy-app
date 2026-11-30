@@ -289,13 +289,13 @@ const marcaDe=m=>m.marca||'MV Toy';
 function telaMaquinas(){
   if(!D.pode.dinheiro)return telaRota();
   const lista=()=>{const q=FILTRO.q.toLowerCase();
-    const ms=D.maquinas.filter(m=>(!FILTRO.st||situacao(m).t===FILTRO.st||m.status===FILTRO.st)&&(!FILTRO.mk||marcaDe(m)===FILTRO.mk)&&(!q||[m.codigo,m.tipo,m.ponto,m.cidade,m.dono,m.premio,marcaDe(m)].join(' ').toLowerCase().includes(q)))
+    const ms=D.maquinas.filter(m=>(!FILTRO.st||situacao(m).t===FILTRO.st||m.status===FILTRO.st)&&(!FILTRO.mk||marcaDe(m)===FILTRO.mk)&&(!q||[m.codigo,m.tipo,m.ponto,m.cidade,m.dono,m.investidor,m.operador,m.premio,marcaDe(m)].join(' ').toLowerCase().includes(q)))
       .map(m=>({m,f:fat(m,MES),ant:fat(m,mesAnterior(MES)),c:contas(MES,m.codigo)})).sort((a,b)=>(b.f??-1)-(a.f??-1));
     const mx=Math.max(1,...ms.map(x=>x.f||0));const tot=ms.reduce((s,x)=>s+(x.f||0),0);
     return `<p class="sub" style="margin-bottom:6px">${ms.length} máquina(s) · ${brl(tot)} em ${nomeMes(MES)}</p><div class="wrap"><table><tr><th>Máquina</th><th class="cj">Ponto</th><th>Situação</th><th class="r">Faturamento</th><th class="r cj">Resultado</th></tr>`+
     ms.map(({m,f,ant,c})=>{const dv=(MES!==mesAtual()&&f!==null&&ant>0)?(f/ant-1)*100:null;
      return `<tr class="clic" data-cod="${m.codigo}"><td><a class="mvt" href="#m/${m.codigo}">${m.codigo}</a><small>${esc(m.tipo)}${m.premio&&m.premio!=='sem prêmio'?' · '+esc(m.premio):''}${m.jogada?' · '+esc(m.jogada):''} · ${LINHAS[linhaDe(m.tipo)].nome}${marcaDe(m)!=='MV Toy'?' · <b>'+esc(marcaDe(m))+'</b>':''}</small><small class="so-mob">${esc(m.ponto)}</small></td>
-     <td class="cj">${esc(m.ponto)}<small>${esc(m.cidade)}${D.eu.papel!=='investidor'?' · '+esc(m.dono||''):''}</small></td><td>${stTag(m)}</td>
+     <td class="cj">${esc(m.ponto)}<small>${esc(m.cidade)}${D.eu.papel!=='investidor'?` · Investidor: <b>${esc(m.investidor||'MV Toy (própria)')}</b> · Cuida: ${esc(m.operador||'MV Toy')}`:''}</small></td><td>${stTag(m)}</td>
      <td class="r">${f===null?'<small>sem dado</small>':brl(f)+(dv===null?'':`<small style="color:${dv>=0?'var(--vd)':'var(--rt)'}">${dv>=0?'▲':'▼'} ${Math.abs(dv).toFixed(0)}%</small>`)}<div class="bar"><i style="width:${f?Math.round(f/mx*100):0}%"></i></div></td>
      <td class="r cj">${c.saidas||c.entradas?brl(c.resultado):'<small>—</small>'}</td></tr>`}).join('')+`</table></div>`};
   $('#app').innerHTML=seletorMes()+`<div class="card"><h2>Máquinas ${parcial()}${D.pode.editar?'<button class="btn acao" id="novaMaq">+ Nova máquina</button>':''}</h2>
@@ -333,7 +333,7 @@ function telaMaquina(cod){const m=maq(cod);if(!m){vazio('Máquina não encontrad
   const din=D.pode.dinheiro,est=estoqueMaq(m);
   let h=`<a class="voltar" href="#${din?'maquinas':'inicio'}">‹ Voltar</a><div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
    <div><h1 class="tit">${esc(m.codigo)} · ${esc(m.tipo)}</h1><p class="sub">${esc(m.ponto)} · ${esc(m.cidade)}</p>
-   <div class="tags">${stTag(m)}${localDe(m)?`<span>Local: <b>${esc(localDe(m).nome)}</b></span>`:''}<span>Jogada ${esc(m.jogada||'—')}</span><span>Prêmio: ${esc(m.premio||'—')}</span>${din&&m.dono?`<span>${esc(m.dono)}</span>`:''}
+   <div class="tags">${stTag(m)}${localDe(m)?`<span>Local: <b>${esc(localDe(m).nome)}</b></span>`:''}<span>Jogada ${esc(m.jogada||'—')}</span><span>Prêmio: ${esc(m.premio||'—')}</span>${din?`<span>Investidor: <b>${esc(m.investidor||'MV Toy (própria)')}</b></span><span>Quem cuida: <b>${esc(m.operador||'MV Toy')}</b>${D.eu.papel==='admin'?' <a href="#" id="edOper">alterar</a>':''}</span>`:''}
    ${din&&(num(m.comissao_pct)||num(m.comissao_fixa))?`<span>Comissão ${num(m.comissao_pct)?String(num(m.comissao_pct)).replace('.',',')+'%':''}${num(m.comissao_pct)&&num(m.comissao_fixa)?' + ':''}${num(m.comissao_fixa)?brl(m.comissao_fixa):''}</span>`:''}
    <span>Última visita: ${m.ultima_visita?dataBR(m.ultima_visita):'nenhuma'}</span>
    ${m.itens&&m.itens.length?`<span>Cada prêmio: ${descItens(m)}</span>`:''}
@@ -1215,3 +1215,15 @@ async function cardRepasses(alvo){if(D.eu.papel!=='admin')return;const box=docum
   desenha()}
 const _telaFin=telaFinanceiro;
 telaFinanceiro=function(){_telaFin();if(D.eu.papel==='admin')cardRepasses($('#app'))};
+
+// ---------- quem cuida da máquina (operador) × investidor (v39) ----------
+document.addEventListener('click',e=>{const a=e.target.closest('#edOper');if(!a)return;e.preventDefault();
+  const cod=decodeURIComponent(location.hash.slice(3));const m=maq(cod);if(!m)return;
+  const sug=[...new Set(['MV Toy',...D.maquinas.map(x=>x.operador).filter(Boolean)])];
+  modal(`<h3>Quem cuida da ${esc(cod)}</h3><form class="form" id="fop">
+   <p class="sub">Quem faz a operação do dia a dia (abastecer, limpar, recolher). O investidor vem do contrato e dos acessos: sem investidor, a máquina é própria da MV Toy.</p>
+   <div><label>Quem cuida</label><input id="opN" list="opL" value="${esc(m.operador||'MV Toy')}"><datalist id="opL">${sug.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+   <div class="msg" id="opM"></div><div class="bts"><button type="button" class="btn s" data-fechar>Cancelar</button><button class="btn">Salvar</button></div></form>`,w=>{
+   w.querySelector('#fop').onsubmit=async ev=>{ev.preventDefault();const v=w.querySelector('#opN').value.trim();
+     const r=await rpc('mvt_admin_operador',{p_sessao:S(),p_codigo:cod,p_operador:v==='MV Toy'?'':v});if(r.erro){w.querySelector('#opM').textContent=r.erro;return}
+     w.remove();await carregar(true);telaMaquina(cod)}})});
