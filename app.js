@@ -2,7 +2,7 @@
 const URL_SB='https://koxormltidkmdwxgqbsm.supabase.co', KEY='sb_publishable_J7Ps1yZ4BPvFMof7coAAuQ_xO4I5QIe';
 const SESS='mvt_sess';
 const MESES_N=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-const PAPEIS={admin:'Franqueador',socio:'Sócio',franqueado:'Franqueado',investidor:'Investidor',reabastecedor:'Reabastecedor',cliente_telemetria:'Cliente Telemetria'};
+const PAPEIS={admin:'Franqueador',socio:'Sócio',franqueado:'Franqueado',investidor:'Investidor',reabastecedor:'Reabastecedor',cliente_telemetria:'Cliente Telemetria',financeiro:'Financeiro'};
 const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Outras saídas'];
 const CAT_ENTRADA=['Venda de máquina ou peça','Aporte','Reembolso','Outras entradas'];
 const STATUS=['Ativa','Manutenção','Parada','Em estoque'];
@@ -392,7 +392,7 @@ function telaFinanceiro(){const c=contas(MES);const lm=lancMes(MES);const LR=luc
    <div class="kpi"><div class="l">Recebido em dinheiro</div><div class="v">${brl(dinRec)}</div><div class="s">${nCont?nCont+' máq. pela contagem, demais pela telemetria':'pela telemetria (sem contagem no mês)'}</div></div>
    <div class="kpi r"><div class="l">Comissões dos pontos</div><div class="v">${brl(comPaga||comDev)}</div><div class="s">${comPaga?'pagas · devidas '+brl(comDev):'devidas pelo combinado'}${semCom?' · '+semCom+' sem comissão cadastrada':''}</div></div>
    <div class="kpi ${LR.lucro>=0?'g':'r'}"><div class="l">Lucro estimado</div><div class="v">${brl(LR.lucro)}</div><div class="s">${LR.falta?LR.falta+' máquina(s) sem custo de pelúcia':LR.rec?Math.round(LR.lucro/LR.rec*100)+'% da receita':''}</div></div></div>`;
-  if(D.pode.editar){const cl=D.custos_local||[];
+  if(D.pode.editar||D.eu.papel==='financeiro'){const cl=D.custos_local||[];
     h+=`<div class="card"><h2>Custos fixos mensais <span class="sub">do local (dividido entre as máquinas) ou de uma máquina só</span><button class="btn acao" data-cloc="">+ Custo</button></h2>${cl.length?`<table><tr><th>Custo</th><th>Máquinas cujo ponto começa com</th><th class="r">R$/mês</th><th class="r">Desde</th></tr>${cl.map(c=>`<tr class="clic" data-cloc="${c.id}"><td>${esc(c.nome)}<small>${esc(c.categoria)}</small></td><td>${c.codigo?'Só a '+esc(c.codigo):esc((localDe({local_id:c.local_id})||{}).nome||c.prefixo)}<small>${D.maquinas.filter(m=>doLocal(m,c)&&m.status!=='Em estoque').length} máquina(s)</small></td><td class="r">${brl(c.valor)}</td><td class="r">${dataBR(c.desde)}${c.ate?'<small>até '+dataBR(c.ate)+'</small>':''}</td></tr>`).join('')}</table>`:'<p class="sub">Nenhum custo de local cadastrado.</p>'}</div>`}
   h+=`<div class="grid2"><div class="card"><h2>Dinheiro: telemetria × contagem</h2>${nCont?`<table><tr><td>Telemetria (máquinas contadas)</td><td class="r">${brl(dTel)}</td></tr><tr><td>Contado no cofre</td><td class="r">${brl(dCont)}</td></tr>
      <tr><td><b>Diferença</b></td><td class="r"><b style="color:${dCont-dTel>=0?'var(--vd)':'var(--rt)'}">${dCont-dTel>=0?'+':''}${brl(dCont-dTel)}</b></td></tr></table>
@@ -700,7 +700,7 @@ async function telaAcessos(){
    <p class="sub" style="margin-bottom:10px">Libere o e-mail, escolha o papel e marque as máquinas. A pessoa entra em <b>Primeiro acesso</b>, recebe um código no e-mail e cria a própria senha.</p>
    <div class="wrap"><table><tr><th>Pessoa</th><th>Papel</th><th class="r">Máquinas</th><th>Situação</th></tr>${lista.map(u=>`<tr class="clic" data-acesso="${u.id}">
    <td><b>${esc(u.nome)}</b><small>${esc(u.email)}</small></td><td>${PAPEIS[u.papel]||esc(u.papel)}</td>
-   <td class="r">${['admin','socio'].includes(u.papel)?'todas':u.maquinas.length}</td>
+   <td class="r">${['admin','socio','financeiro'].includes(u.papel)?'todas':u.maquinas.length}</td>
    <td>${!u.ativo?'<span class="st off">Bloqueado</span>':u.tem_senha?`<span class="st">Ativo</span><small>${u.ultimo_login?'último acesso '+dataBR(u.ultimo_login):''}</small>`:'<span class="st y">Aguardando 1º acesso</span>'}</td></tr>`).join('')}</table></div></div>
    <div class="card"><h2>O que cada papel vê</h2><table>
    <tr><td><b>Franqueador</b></td><td>Tudo: máquinas, financeiro, visitas, acessos e cadastro.</td></tr>
@@ -718,13 +718,13 @@ function formAcesso(u){const novo=!u;u=u||{nome:'',email:'',papel:'investidor',a
    <div><label>Situação</label><select id="aAtivo"><option value="1" ${u.ativo?'selected':''}>Liberado</option><option value="0" ${!u.ativo?'selected':''}>Bloqueado</option></select></div></div>
    <div id="aMaqsW"><label>Máquinas que esta pessoa vê</label><div class="maqs">${D.maquinas.map(m=>`<label><input type="checkbox" value="${m.codigo}" ${u.maquinas.includes(m.codigo)?'checked':''}><span><b>${m.codigo}</b> ${esc(m.ponto)}</span></label>`).join('')}</div></div>
    <div class="msg" id="aMsg"></div><div class="bts"><button type="button" class="btn s" data-fechar>Cancelar</button><button class="btn">Salvar</button></div></form>`,w=>{
-   const g=id=>w.querySelector(id);const vis=()=>{g('#aMaqsW').style.display=['admin','socio'].includes(g('#aPapel').value)?'none':''};vis();g('#aPapel').onchange=vis;
+   const g=id=>w.querySelector(id);const vis=()=>{g('#aMaqsW').style.display=['admin','socio','financeiro'].includes(g('#aPapel').value)?'none':''};vis();g('#aPapel').onchange=vis;
    g('#fa').onsubmit=async e=>{e.preventDefault();g('#aMsg').textContent='Salvando…';
     const d=await rpc('mvt_admin_salvar',{p_sessao:S(),p_id:novo?null:u.id,p_nome:g('#aNome').value,p_email:g('#aEmail').value,p_papel:g('#aPapel').value,p_ativo:g('#aAtivo').value==='1'});
     if(d.erro){g('#aMsg').textContent=d.erro;return}
     const id=d.id||u.id;const cods=[...w.querySelectorAll('.maqs input:checked')].map(i=>i.value);
-    if(!['admin','socio'].includes(g('#aPapel').value)){const v=await rpc('mvt_admin_vincular',{p_sessao:S(),p_acesso:id,p_codigos:cods});if(v.erro){g('#aMsg').textContent=v.erro;return}}
-    const novas=['admin','socio'].includes(g('#aPapel').value)?[]:cods.filter(x=>!(u.maquinas||[]).includes(x));
+    if(!['admin','socio','financeiro'].includes(g('#aPapel').value)){const v=await rpc('mvt_admin_vincular',{p_sessao:S(),p_acesso:id,p_codigos:cods});if(v.erro){g('#aMsg').textContent=v.erro;return}}
+    const novas=['admin','socio','financeiro'].includes(g('#aPapel').value)?[]:cods.filter(x=>!(u.maquinas||[]).includes(x));
     w.remove();await carregar(true);location.hash='acessos';await telaAcessos();
     if(novas.length)assistenteContrato({titulo:'Contrato das máquinas vinculadas',partes:[id],maquinas:novas,
       aviso:`Você vinculou <b>${novas.join(', ')}</b> a <b>${esc(g('#aNome').value)}</b>. Escolha se elas entram num contrato que já existe (Termo de Inclusão) ou num contrato novo, e o modelo de divisão. Se não for investimento, toque em "Agora não".`})}})}
@@ -1104,7 +1104,7 @@ async function formContrato(c){if(!CTR||!CTR.acessos){const r=await rpc('mvt_con
   modal(`<h3>${novo?'Novo contrato':'Editar contrato'}</h3><form class="form" id="fc">
    <div><label>Título</label><input id="cT" required value="${esc(c.titulo)}"></div>
    <div class="lin"><div><label>Sociedade (nome curto)</label><input id="cS" value="${esc(c.sociedade||'')}"></div>
-   <div><label>Assina pela MV Toy</label><select id="cMv">${A.filter(a=>['admin','socio'].includes(a.papel)).map(a=>`<option value="${a.id}" ${a.id===mv?'selected':''}>${esc(a.nome)}</option>`).join('')}</select></div></div>
+   <div><label>Assina pela MV Toy</label><select id="cMv">${A.filter(a=>['admin','socio','financeiro'].includes(a.papel)).map(a=>`<option value="${a.id}" ${a.id===mv?'selected':''}>${esc(a.nome)}</option>`).join('')}</select></div></div>
    <div><label>Quem assina do outro lado</label><div class="maqs">${A.filter(a=>a.id!==mv).map(a=>`<label><input type="checkbox" name="pt" value="${a.id}" ${partes.includes(a.id)?'checked':''}><span><b>${esc(a.nome)}</b> ${PAPEIS[a.papel]||''}</span></label>`).join('')}</div></div>
    <div><label>Máquinas do contrato</label><div class="maqs">${M.map(m=>`<label><input type="checkbox" name="mq" value="${m.codigo}" ${c.maquinas.includes(m.codigo)?'checked':''}><span><b>${m.codigo}</b> ${esc(m.tipo||'')} · ${esc(m.ponto||'')}</span></label>`).join('')}</div></div>
    <div><label>Texto do contrato</label><textarea id="cX" rows="16" required style="font-family:monospace;font-size:13px">${esc(c.texto)}</textarea>
