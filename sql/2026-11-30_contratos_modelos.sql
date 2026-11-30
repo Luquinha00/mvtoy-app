@@ -1,0 +1,4 @@
+-- 30/11/2026 · Contratos v36: modelos "divisao" e "retorno", calculadora de saída, Termo de Inclusão.
+-- mvt_contratos: tipo, contrato_pai, modelo, valor_investido, pct_investidor, juros_mes, parcelas_max, recebido_ajuste, data_inicio, deprec_anual, residual_min, valor_compra.
+-- mvt_admin_contrato_gerar (texto pronto a partir de mvt_config.contrato_modelo_base + contrato_c11_divisao/retorno), mvt_admin_contrato_termos.
+-- Trigger trg_mvt_inclusao: termo assinado por todos -> máquinas entram no contrato principal.

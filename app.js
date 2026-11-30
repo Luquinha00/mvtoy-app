@@ -684,7 +684,10 @@ function formAcesso(u){const novo=!u;u=u||{nome:'',email:'',papel:'investidor',a
     if(d.erro){g('#aMsg').textContent=d.erro;return}
     const id=d.id||u.id;const cods=[...w.querySelectorAll('.maqs input:checked')].map(i=>i.value);
     if(!['admin','socio'].includes(g('#aPapel').value)){const v=await rpc('mvt_admin_vincular',{p_sessao:S(),p_acesso:id,p_codigos:cods});if(v.erro){g('#aMsg').textContent=v.erro;return}}
-    w.remove();await carregar(true);location.hash='acessos';telaAcessos()}})}
+    const novas=['admin','socio'].includes(g('#aPapel').value)?[]:cods.filter(x=>!(u.maquinas||[]).includes(x));
+    w.remove();await carregar(true);location.hash='acessos';await telaAcessos();
+    if(novas.length)assistenteContrato({titulo:'Contrato das máquinas vinculadas',partes:[id],maquinas:novas,
+      aviso:`Você vinculou <b>${novas.join(', ')}</b> a <b>${esc(g('#aNome').value)}</b>. Escolha se elas entram num contrato que já existe (Termo de Inclusão) ou num contrato novo, e o modelo de divisão. Se não for investimento, toque em "Agora não".`})}})}
 
 // ---------- Telemetria MV Toy (placas próprias) ----------
 let PLACAS=null;
@@ -992,13 +995,13 @@ async function telaContratos(){
   const adm=D.eu.papel==='admin';const L=r.contratos||[];
   const linha=c=>{const st=CST[c.status]||[c.status,''];const eu=c.partes.find(p=>p.eu);const falta=c.partes.filter(p=>!p.assinado_em).length;
     const meu=eu&&c.status==='aguardando'&&!eu.assinado_em;
-    return `<tr class="clic" data-ctr="${c.id}"><td><b>${esc(c.titulo)}</b><small>${c.maquinas.length} máquina${c.maquinas.length===1?'':'s'}${c.versao>1?' · versão '+c.versao:''}${adm&&c.pendencias?` · <span style="color:#E23A2D">${c.pendencias} campo(s) a confirmar</span>`:''}</small></td>
+    return `<tr class="clic" data-ctr="${c.id}"><td><b>${esc(c.titulo)}</b><small>${c.tipo==='inclusao'?'Termo de Inclusão · ':''}${c.maquinas.length} máquina${c.maquinas.length===1?'':'s'}${c.versao>1?' · versão '+c.versao:''}${adm&&c.pendencias?` · <span style="color:#E23A2D">${c.pendencias} campo(s) a confirmar</span>`:''}</small></td>
     <td>${c.partes.filter(p=>p.papel==='parte').map(p=>esc(p.nome)).join(', ')}</td>
     <td><span class="st ${st[1]}">${st[0]}</span><small>${meu?'<b style="color:#E23A2D">falta a sua assinatura</b>':c.status==='aguardando'?falta+' assinatura(s) faltando':c.status==='assinado'?dataBR(c.concluido_em):''}</small></td></tr>`};
   $('#app').innerHTML=`<div class="card"><h2>Contratos${adm?'<button class="btn acao" id="novoC">+ Novo contrato</button>':''}</h2>
    <p class="sub" style="margin-bottom:10px">${adm?'Rascunhos só você vê. Ao <b>liberar para assinatura</b>, cada pessoa recebe um aviso por e-mail e assina aqui no app, com um código enviado ao e-mail dela.':'Os acordos das suas máquinas com a MV Toy. Toque para ler, assinar e salvar em PDF.'}</p>
    ${L.length?`<div class="wrap"><table><tr><th>Contrato</th><th>Com</th><th>Situação</th></tr>${L.map(linha).join('')}</table></div>`:'<p class="sub">Nenhum contrato por aqui ainda.</p>'}</div>`;
-  if(adm)$('#novoC').onclick=()=>formContrato(null)}
+  if(adm)$('#novoC').onclick=()=>assistenteContrato({})}
 document.addEventListener('click',e=>{const tr=e.target.closest('tr[data-ctr]');if(tr)location.hash='c/'+tr.dataset.ctr});
 async function telaContrato(id){
   $('#app').innerHTML='<div class="card"><p class="sub">Abrindo contrato…</p></div>';
@@ -1014,17 +1017,22 @@ async function telaContrato(id){
   if(adm&&c.status==='aguardando')bts.push('<button class="btn s" id="cRas">Voltar para rascunho</button>');
   if(adm&&['rascunho','aguardando'].includes(c.status))bts.push('<button class="btn d" id="cCan">Cancelar</button>');
   if(adm&&['assinado','cancelado'].includes(c.status))bts.push('<button class="btn s" id="cNv">Criar nova versão</button>');
+  if(adm&&c.tipo==='contrato'&&c.status!=='cancelado')bts.push('<button class="btn s" id="cInc">+ Incluir máquinas (Termo de Inclusão)</button>');
   $('#app').innerHTML=`<a class="voltar" href="#contratos">← Contratos</a>
    <div class="card no-print"><h2>${esc(c.titulo)} <span class="st ${st[1]}" style="font-size:12px">${st[0]}</span></h2>
     ${adm&&c.pendencias?`<p class="sub" style="color:#E23A2D;margin:6px 0">Ainda há <b>${c.pendencias}</b> campo(s) [A CONFIRMAR] no texto. Edite e preencha antes de liberar.</p>`:''}
     ${adm&&c.obs?`<p class="sub">${esc(c.obs)}</p>`:''}
     <div class="bts" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${bts.join('')}</div><div class="msg" id="cMsg"></div></div>
+   ${c.filhos&&c.filhos.length?`<div class="card no-print"><h2>Termos de Inclusão</h2><table>${c.filhos.map(f=>`<tr class="clic" data-ctr="${f.id}"><td><b>${esc(f.maquinas.join(', '))}</b></td><td><span class="st ${(CST[f.status]||['',''])[1]}">${(CST[f.status]||[f.status])[0]}</span></td></tr>`).join('')}</table></div>`:''}
+   ${cardSaida(c,adm)}
    <div class="card ctr-doc">${mdCtr(c.texto)}
     <h3 class="ctr-h">Registro de Assinaturas</h3>${regs}
     ${c.hash?`<p class="ctr-hash">Código de integridade do texto (SHA-256): ${esc(c.hash)}<br>${integro?'✔ Conferido neste aparelho: o texto acima é exatamente o texto liberado para assinatura.':conf?'✖ ATENÇÃO: o texto exibido não confere com o código de integridade.':''}</p>`:''}
     ${c.eventos&&c.eventos.length?`<details class="no-print"><summary class="sub">Histórico do contrato</summary><table>${c.eventos.map(e=>`<tr><td>${dataHoraBR(e.em)}</td><td>${esc(e.evento.replace('_',' '))}</td><td>${esc(e.nome||'')}</td></tr>`).join('')}</table></details>`:''}</div>`;
   const on=(s,f)=>{const b=$(s);if(b)b.onclick=f};const msg=t=>{$('#cMsg').textContent=t};
   on('#cPdf',()=>window.print());
+  ligarSaida(c,adm);
+  on('#cInc',()=>assistenteContrato({titulo:'Incluir máquinas no contrato',partes:c.partes.filter(p=>p.papel==='parte').map(p=>p.acesso_id),pai:c.id,modelo:c.modelo}));
   on('#cAss',()=>assinarContrato(c));
   on('#cEd',()=>formContrato(c));
   const acao=async(a,pergunta)=>{if(pergunta&&!confirm(pergunta))return;msg('Aguarde…');const r=await rpc('mvt_admin_contrato_acao',{p_sessao:S(),p_id:c.id,p_acao:a});if(r.erro){msg(r.erro);return}
@@ -1068,3 +1076,75 @@ async function formContrato(c){if(!CTR||!CTR.acessos){const r=await rpc('mvt_con
      const r=await rpc('mvt_admin_contrato_salvar',{p_sessao:S(),p_dados:{id:c.id||null,titulo:g('#cT').value,sociedade:g('#cS').value,texto:g('#cX').value,obs:g('#cO').value,mvtoy:g('#cMv').value,
        partes:[...w.querySelectorAll('input[name=pt]:checked')].map(i=>i.value),maquinas:[...w.querySelectorAll('input[name=mq]:checked')].map(i=>i.value)}});
      if(r.erro){g('#cFm').textContent=r.erro;return}w.remove();CTR=null;if(location.hash==='#c/'+r.id)telaContrato(r.id);else location.hash='c/'+r.id}})}
+
+// ---------- Contratos: modelos, calculadora de saída e termo de inclusão (v36) ----------
+const MODELOS={divisao:'Divisão do lucro (ex.: 50/50 desde o início)',retorno:'Retorno primeiro (100% ao investidor até devolver, depois 50/50)'};
+const price=(S,jm,n)=>{const i=jm/100;if(!n)return 0;return i>0?S*i/(1-Math.pow(1+i,-n)):S/n};
+function calcSaida(c,over){const T=Object.assign({},c.termos||{},over||{});
+  const inv=num(T.valor_investido)+num(T.aportes_inclusoes),rec=num(T.recebido_app)+num(T.recebido_ajuste);
+  const r={inv,rec,fase:'saldo',saldo:Math.max(inv-rec,0)};
+  if(c.modelo==='retorno'&&inv>0&&rec>=inv){const anos=T.data_inicio?Math.max(0,(new Date(hojeISO())-new Date(T.data_inicio))/(365.25*864e5)):0;
+    const fator=Math.max(1-num(T.deprec_anual||20)*anos/100,num(T.residual_min||20)/100);
+    Object.assign(r,{fase:'usado',anos,fator,usado:num(T.valor_compra)*fator,saldo:num(T.valor_compra)*fator*0.5})}
+  return r}
+function cardSaida(c,adm){if(c.tipo!=='contrato')return '';const T=c.termos||{};
+  const campo=(id,lab,v,tp)=>`<div><label>${lab}</label><input id="${id}" type="${tp||'number'}" step="0.01" value="${v??''}" ${adm?'':'disabled'}></div>`;
+  return `<div class="card no-print" id="cardSaida"><h2>Calculadora de saída</h2>
+   <p class="sub">Simula quanto a MV Toy pagaria se ${c.modelo==='retorno'?'os investidores saíssem':'o investidor saísse'} hoje, pela regra da Cláusula 11. É só uma simulação: o valor final é o do fechamento do mês da saída.</p>
+   <form class="form" id="fSaida">
+    ${adm?`<div><label>Modelo do contrato</label><select id="tMod">${Object.entries(MODELOS).map(([k,v])=>`<option value="${k}" ${k===c.modelo?'selected':''}>${v}</option>`).join('')}</select></div>`:`<p><b>Modelo:</b> ${MODELOS[c.modelo]||c.modelo}</p>`}
+    <div class="lin">${campo('tInv','Valor investido (R$)',T.valor_investido)}${campo('tPct','% do investidor',T.pct_investidor)}</div>
+    <div class="lin">${campo('tIni','Início da parceria',T.data_inicio?String(T.data_inicio).slice(0,10):'','date')}${campo('tAj','Recebido fora do app (R$)',T.recebido_ajuste)}</div>
+    ${c.modelo==='retorno'?`<div class="lin">${campo('tCompra','Valor de compra das máquinas (R$)',T.valor_compra)}${campo('tDep','Depreciação ao ano (%)',T.deprec_anual)}</div><div class="lin">${campo('tRes','Valor mínimo (% da compra)',T.residual_min)}<div></div></div>`:''}
+    ${adm?'<div class="bts"><button class="btn s" type="submit">Salvar termos</button></div>':''}
+    <div class="lin"><div><label>Parcelas (até ${T.parcelas_max||60}x, juros ${num(T.juros_mes||1).toLocaleString('pt-BR')}% ao mês)</label><input id="tN" type="range" min="1" max="${T.parcelas_max||60}" value="${T.parcelas_max||60}"></div><div></div></div>
+    <div id="saidaRes"></div><div class="msg" id="tMsg"></div></form></div>`}
+function ligarSaida(c,adm){const f=$('#fSaida');if(!f)return;const g=id=>{const e=$('#'+id);return e?e.value:undefined};
+  const over=()=>({valor_investido:g('tInv'),pct_investidor:g('tPct'),data_inicio:g('tIni'),recebido_ajuste:g('tAj'),valor_compra:g('tCompra')??c.termos.valor_compra,deprec_anual:g('tDep')??c.termos.deprec_anual,residual_min:g('tRes')??c.termos.residual_min});
+  const desenha=()=>{const r=calcSaida(c,over());const n=+g('tN');const jm=num(c.termos.juros_mes||1);const P=price(r.saldo,jm,n);
+    const L=(a,b,st)=>`<tr><td>${a}</td><td class="r" style="${st||''}">${b}</td></tr>`;
+    let h='<table>'+L('Valor investido (com aportes e termos de inclusão)',brl(r.inv))+L('Já recebido pelo investidor',brl(r.rec)+(num(c.termos.recebido_app)?`<small>${brl(c.termos.recebido_app)} pelos fechamentos no app</small>`:''));
+    if(r.fase==='usado')h+=L('Investimento já devolvido: vale o preço de máquina usada','')+L(`Valor de compra × ${(r.fator*100).toFixed(0)}% (${r.anos.toFixed(1).replace('.',',')} ano(s) de uso)`,brl(r.usado))+L('Parte do investidor (50%)',brl(r.saldo),'font-weight:700');
+    else h+=L('Saldo de recompra (investido − recebido)',brl(r.saldo),'font-weight:700');
+    h+=L(`Pagamento em ${n}x`,r.saldo>0?brl(P)+' por mês':'—','font-weight:700;color:#4A37B5')+L('Total pago com juros',r.saldo>0?brl(P*n):'—')+'</table>';
+    if(r.saldo<=0&&r.fase==='saldo'&&r.inv>0)h+='<p class="sub">O investidor já recebeu de volta todo o valor investido: pela Cláusula 11.3 as máquinas passam à MV Toy sem pagamento adicional.</p>';
+    if(!r.inv)h+='<p class="sub" style="color:#E23A2D">Preencha o valor investido para simular.</p>';
+    if(c.modelo==='retorno'){const dep=num(over().deprec_anual||20),res=num(over().residual_min||20),vc=num(over().valor_compra);
+      h+=`<h3 class="ctr-h" style="font-size:14px">Como a máquina perde valor (depreciação)</h3><table><tr><th>Uso</th><th class="r">% do valor de compra</th><th class="r">Valor da máquina</th><th class="r">50% do investidor</th></tr>`+
+       [0,1,2,3,4,5].map(a=>{const ft=Math.max(1-dep*a/100,res/100);return `<tr><td>${a} ano(s)</td><td class="r">${(ft*100).toFixed(0)}%</td><td class="r">${vc?brl(vc*ft):'—'}</td><td class="r">${vc?brl(vc*ft/2):'—'}</td></tr>`}).join('')+'</table>'}
+    $('#saidaRes').innerHTML=h};
+  f.oninput=desenha;desenha();
+  if(adm){$('#tMod')&&($('#tMod').onchange=async()=>{await salvarTermos(c);telaContrato(c.id)});
+    f.onsubmit=async e=>{e.preventDefault();await salvarTermos(c);telaContrato(c.id)}}}
+async function salvarTermos(c){const g=id=>{const e=$('#'+id);return e?e.value:null};
+  const r=await rpc('mvt_admin_contrato_termos',{p_sessao:S(),p_id:c.id,p_dados:{modelo:g('tMod'),valor_investido:g('tInv'),pct_investidor:g('tPct'),data_inicio:g('tIni'),recebido_ajuste:g('tAj'),valor_compra:g('tCompra'),deprec_anual:g('tDep'),residual_min:g('tRes')}});
+  if(r.erro)aviso(r.erro);else aviso('Termos salvos.')}
+// assistente: novo contrato ou termo de inclusão, já com o texto pronto
+async function assistenteContrato(o){o=o||{};if(!CTR||!CTR.acessos){const r=await rpc('mvt_contratos_listar',{p_sessao:S()});if(!r.erro)CTR=r}
+  const A=(CTR.acessos||[]).filter(a=>a.papel!=='admin');const M=CTR.maquinas||[];const pais=(CTR.contratos||[]).filter(c=>c.tipo==='contrato'&&c.status!=='cancelado');
+  const sel=new Set(o.partes||[]),mq=new Set(o.maquinas||[]);
+  const paisDe=()=>pais.filter(c=>c.partes.some(p=>sel.has(p.acesso_id)));
+  modal(`<h3>${o.titulo||'Novo contrato ou termo'}</h3><form class="form" id="fw">
+   ${o.aviso?`<p class="sub">${o.aviso}</p>`:''}
+   <div><label>Quem investe</label><div class="maqs" id="wP">${A.map(a=>`<label><input type="checkbox" value="${a.id}" ${sel.has(a.id)?'checked':''}><span><b>${esc(a.nome)}</b> ${PAPEIS[a.papel]||''}</span></label>`).join('')}</div></div>
+   <div><label>Máquinas</label><div class="maqs" id="wM">${M.map(m=>`<label><input type="checkbox" value="${m.codigo}" ${mq.has(m.codigo)?'checked':''}><span><b>${m.codigo}</b> ${esc(m.tipo||'')} · ${esc(m.ponto||'')}</span></label>`).join('')}</div></div>
+   <div><label>Tipo</label><select id="wT"></select></div>
+   <div><label>Modelo de divisão</label><select id="wMod">${Object.entries(MODELOS).map(([k,v])=>`<option value="${k}" ${k===(o.modelo||'divisao')?'selected':''}>${v}</option>`).join('')}</select></div>
+   <div class="lin"><div><label>Valor investido nessas máquinas (R$)</label><input id="wV" type="number" step="0.01"></div><div id="wPctW"><label>% do investidor</label><input id="wPct" type="number" value="50"></div></div>
+   <div class="lin"><div id="wIniW"><label>Início da divisão</label><input id="wIni" type="date"></div><div></div></div>
+   <p class="sub" style="font-size:12px">O texto sai pronto com riscos, manutenção e aportes, saída com recompra (60x com 1% ao mês) e preferência da MV Toy. Ele fica em rascunho para você revisar antes de liberar.</p>
+   <div class="msg" id="wMsg"></div><div class="bts"><button type="button" class="btn s" data-fechar>Agora não</button><button class="btn">Gerar rascunho</button></div></form>`,w=>{
+   const g=s=>w.querySelector(s);
+   const tipos=()=>{const ps=paisDe();const cur=g('#wT').value;g('#wT').innerHTML=ps.map(c=>`<option value="${c.id}">Termo de Inclusão no contrato "${esc(c.titulo)}"</option>`).join('')+'<option value="">Contrato novo</option>';
+     if(o.pai&&ps.some(c=>c.id===o.pai))g('#wT').value=o.pai;else if(cur&&[...g('#wT').options].some(x=>x.value===cur))g('#wT').value=cur;vis()};
+   const vis=()=>{const ret=g('#wMod').value==='retorno';g('#wPctW').style.display=ret?'none':'';g('#wIniW').style.display=ret?'none':''};
+   g('#wP').onchange=e=>{e.target.checked?sel.add(e.target.value):sel.delete(e.target.value);tipos()};g('#wMod').onchange=vis;tipos();
+   g('#fw').onsubmit=async e=>{e.preventDefault();g('#wMsg').textContent='Gerando…';
+     const partes=[...sel],maqs=[...w.querySelectorAll('#wM input:checked')].map(i=>i.value),pai=g('#wT').value||null;
+     const dados={modelo:g('#wMod').value,partes,maquinas:maqs,valor_investido:g('#wV').value,pct_investidor:g('#wPct').value,data_inicio:g('#wIni').value,contrato_pai:pai};
+     const gr=await rpc('mvt_admin_contrato_gerar',{p_sessao:S(),p_dados:dados});if(gr.erro){g('#wMsg').textContent=gr.erro;return}
+     const sv=await rpc('mvt_admin_contrato_salvar',{p_sessao:S(),p_dados:{titulo:gr.titulo,texto:gr.texto,sociedade:pai?(pais.find(c=>c.id===pai)||{}).sociedade:(A.filter(a=>sel.has(a.id)).map(a=>a.nome.split(' ').slice(-1)[0]).join(' e ')),
+       maquinas:maqs,partes,tipo:pai?'inclusao':'contrato',contrato_pai:pai,valor_investido:dados.valor_investido,pct_investidor:dados.modelo==='retorno'?50:dados.pct_investidor}});
+     if(sv.erro){g('#wMsg').textContent=sv.erro;return}
+     if(!pai)await rpc('mvt_admin_contrato_termos',{p_sessao:S(),p_id:sv.id,p_dados:{modelo:dados.modelo,data_inicio:dados.data_inicio,valor_investido:dados.valor_investido,pct_investidor:dados.pct_investidor}});
+     w.remove();CTR=null;location.hash='c/'+sv.id}})}
