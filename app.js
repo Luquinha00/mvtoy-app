@@ -3,7 +3,7 @@ const URL_SB='https://koxormltidkmdwxgqbsm.supabase.co', KEY='sb_publishable_J7P
 const SESS='mvt_sess';
 const MESES_N=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const PAPEIS={admin:'Franqueador',socio:'Sócio',franqueado:'Franqueado',investidor:'Investidor',reabastecedor:'Reabastecedor',cliente_telemetria:'Cliente Telemetria',financeiro:'Financeiro'};
-const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Outras saídas'];
+const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Contabilidade','Pessoal e diárias','Veículo e deslocamento','Marcas e registro','Outras saídas'];
 const CAT_ENTRADA=['Venda de máquina ou peça','Aporte','Reembolso','Outras entradas'];
 const STATUS=['Ativa','Manutenção','Parada','Em estoque'];
 const PAGTO=[['pix','Pix','#4A37B5'],['debito','Débito','#52C4EA'],['credito','Crédito','#FFC61C'],['dinheiro','Dinheiro','#14653A'],['remoto','Remoto','#E23A2D']];
