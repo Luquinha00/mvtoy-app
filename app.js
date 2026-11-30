@@ -140,7 +140,8 @@ async function carregar(manterMes){
   if(!S()){telaLogin('');return}
   let d;try{d=await rpc('mvt_dados',{p_sessao:S()})}catch(_){vazio('Não foi possível carregar agora. Tente de novo em instantes.');return}
   if(!d||d.erro){if(ls.get(SESS_ADM)){ls.set(SESS,ls.get(SESS_ADM));ls.del(SESS_ADM);return carregar(manterMes)}ls.del(SESS);telaLogin('',d&&d.erro);return}
-  D=d;if(!manterMes||!MES){const ms=mesesComDado();MES=ultimoMesFechado();if(!ms.includes(MES))MES=ms[ms.length-1]}
+  D=d;D.acordos=[];if(D.eu.papel!=='admin'){try{const a=await rpc('mvt_meus_acordos',{p_sessao:S()});if(Array.isArray(a))D.acordos=a}catch(_){}}
+  if(!manterMes||!MES){const ms=mesesComDado();MES=ultimoMesFechado();if(!ms.includes(MES))MES=ms[ms.length-1]}
   topo();rota()}
 function vazio(msg){$('#app').innerHTML=`<div class="card empty"><img src="marca/mestrinho.png" alt=""><p>${msg}</p></div>`}
 
@@ -188,6 +189,29 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-mes]
   const tr=e.target.closest('tr[data-cod]');if(tr&&!e.target.closest('button,a'))location.hash='m/'+tr.dataset.cod});
 const parcial=()=>MES===mesAtual()?'<span class="st y">mês em andamento</span>':'';
 
+
+// ---------- sua parte e comparativo (sugestões do Édipo, v37) ----------
+let CMP=null;
+const d0=pm=>pm.det.some(d=>d.a.modelo==='retorno'&&d.pct===100)?' · até devolver o investido':'';
+function parteMes(mes){const A=D.acordos||[];if(!A.length)return null;let parte=0,lucroT=0;const det=[];
+  A.forEach(a=>{const ms=D.maquinas.filter(m=>(a.maquinas||[]).includes(m.codigo));let l=0;ms.forEach(m=>{const x=lucro(m,mes);if(x)l+=x.lucro});
+    const pct=a.modelo==='retorno'&&num(a.recebido)<num(a.investido)?100:num(a.pct||50);const p=l*pct/100;parte+=p;lucroT+=l;det.push({a,pct,l,p})});
+  return {parte,lucro:lucroT,det}}
+function cardComparar(){const ms=mesesComDado();if(ms.length<2)return '';if(!CMP||CMP===MES||!ms.includes(CMP)){const ant=ms.filter(m=>m<MES);CMP=ant.length?ant[ant.length-1]:ms.find(m=>m!==MES)}
+  const op=sel=>ms.slice().reverse().map(m=>`<option value="${m}" ${m===sel?'selected':''}>${nomeMes(m)}${m===mesAtual()?' (parcial)':''}</option>`).join('');
+  const ca=contas(MES),cb=contas(CMP),la=lucroRede(MES).lucro,lb=lucroRede(CMP).lucro,pa=parteMes(MES),pb=parteMes(CMP);
+  const dlt=(a,b)=>b?`<span style="color:${a>=b?'#14653A':'#E23A2D'}">${a>=b?'▲':'▼'} ${Math.abs((a/b-1)*100).toFixed(0)}%</span>`:'—';
+  const L=(t,a,b,bold)=>`<tr><td>${bold?'<b>'+t+'</b>':t}</td><td class="r">${bold?'<b>'+brl(a)+'</b>':brl(a)}</td><td class="r">${brl(b)}</td><td class="r">${dlt(a,b)}</td></tr>`;
+  const maqs=D.maquinas.map(m=>({m,a:fat(m,MES),b:fat(m,CMP)})).filter(x=>x.a!==null||x.b!==null).sort((x,y)=>num(y.a)-num(x.a));
+  return `<div class="card"><h2>Comparar meses</h2>
+   <div class="lin" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><label class="sub">Mês <select id="cmpA">${op(MES)}</select></label><label class="sub">comparado com <select id="cmpB">${op(CMP)}</select></label></div>
+   <div class="wrap"><table><tr><th></th><th class="r">${nomeMes(MES)}</th><th class="r">${nomeMes(CMP)}</th><th class="r">Variação</th></tr>
+   ${L('Receita',ca.fat,cb.fat)}${L('Lucro estimado',la,lb)}${pa?L('Sua parte estimada',pa.parte,pb?pb.parte:0,true):''}</table></div>
+   <details style="margin-top:8px"><summary class="sub">Por máquina</summary><div class="wrap"><table><tr><th>Máquina</th><th class="r">${nomeMes(MES)}</th><th class="r">${nomeMes(CMP)}</th><th class="r">Variação</th></tr>
+   ${maqs.map(x=>`<tr class="clic" data-cod="${x.m.codigo}"><td><span class="mvt">${x.m.codigo}</span><small>${esc(x.m.tipo)} · ${esc(x.m.ponto)}</small></td><td class="r">${x.a===null?'—':brl(x.a)}</td><td class="r">${x.b===null?'—':brl(x.b)}</td><td class="r">${dlt(num(x.a),num(x.b))}</td></tr>`).join('')}</table></div></details>
+   ${MES===mesAtual()||CMP===mesAtual()?'<p class="sub" style="font-size:12px">O mês atual ainda está em andamento: a comparação fica justa quando ele fechar.</p>':''}</div>`}
+document.addEventListener('change',e=>{if(e.target.id==='cmpA'){MES=e.target.value;if(CMP===MES)CMP=mesAnterior(MES);rota()}if(e.target.id==='cmpB'){CMP=e.target.value;rota()}});
+
 // ---------- início ----------
 // Alertas: o que pede atenção agora (sem servidor: calculado com os dados já carregados)
 function alertas(){const A=[];const hoje=new Date(hojeISO()+'T12:00:00');const mf=ultimoMesFechado();
@@ -217,8 +241,10 @@ function telaInicio(){
    <div class="kpi"><div class="l">Máquinas</div><div class="v">${D.maquinas.length}</div><div class="s">${ativas} ativas</div></div>
    <div class="kpi ${lucroRede(MES).lucro>=0?'g':'r'}"><div class="l">Lucro estimado</div><div class="v">${brl(lucroRede(MES).lucro)}</div><div class="s">${lucroRede(MES).falta?lucroRede(MES).falta+' máquina(s) sem custo de pelúcia':'faturamento − pelúcias − comissão − despesas'}</div></div>`;
   const res=D.resultados.filter(r=>String(r.mes).slice(0,10)===MES);
-  if(D.eu.papel==='investidor')res.forEach(r=>{h+=`<div class="kpi g"><div class="l">Sua parte · ${nomeMes(MES)}</div><div class="v">${brl(r.parte_investidor)}</div><div class="s">rendimento ${String(r.rendimento_pct).replace('.',',')}% no mês</div></div>`});
-  h+=`</div>`;
+  const pm=parteMes(MES);
+  if(pm)h+=`<div class="kpi g"><div class="l">Sua parte estimada · ${nomeMes(MES)}</div><div class="v">${brl(pm.parte)}</div><div class="s">${pm.det.map(d=>d.pct+'% do lucro'+(pm.det.length>1?' ('+esc(d.a.titulo.split('—').pop().trim())+')':'')).join(' · ')}${d0(pm)}${MES===mesAtual()?' · parcial':''}</div></div>`;
+  if(D.eu.papel!=='admin')res.forEach(r=>{h+=`<div class="kpi g"><div class="l">Repasse fechado · ${nomeMes(MES)}</div><div class="v">${brl(r.parte_investidor)}</div><div class="s">rendimento ${String(r.rendimento_pct).replace('.',',')}% no mês</div></div>`});
+  h+=`</div>`+cardComparar();
   // alertas
   const al=[];const mf=ultimoMesFechado();
   D.maquinas.forEach(m=>{if(m.status&&m.status!=='Ativa'&&m.status!=='Em estoque')al.push(['r','!',`<a class="mvt" href="#m/${m.codigo}">${m.codigo}</a> está <b>${esc(m.status)}</b> · ${esc(m.ponto)}`]);
