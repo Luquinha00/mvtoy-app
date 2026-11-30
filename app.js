@@ -101,7 +101,7 @@ const maq=c=>D.maquinas.find(m=>m.codigo===c);
 
 // ---------- login ----------
 function limpaLink(){ls.del('mvt_k');if(location.search)history.replaceState(null,'',location.pathname+location.hash)}
-function semMenu(){$('#who').innerHTML='';$('#tabs').innerHTML='';$('#tabs').style.display='none'}
+function semMenu(){$('#who').innerHTML='';$('#tabs').innerHTML='';$('#tabs').style.display='none';document.body.classList.remove('com-sb','vendo-como');const b=document.getElementById('vcBar');if(b)b.remove()}
 function telaLogin(email,msg){semMenu();
   $('#app').innerHTML=`<div class="card"><div class="login"><img src="marca/mestrinho.png" alt="" style="width:110px">
   <h2>Entrar no painel MV Toy</h2><p class="sub">Acompanhe as suas máquinas com e-mail e senha.</p>
@@ -139,19 +139,39 @@ async function sair(){const s=S();ls.del(SESS);try{if(s)await rpc('mvt_logout',{
 async function carregar(manterMes){
   if(!S()){telaLogin('');return}
   let d;try{d=await rpc('mvt_dados',{p_sessao:S()})}catch(_){vazio('Não foi possível carregar agora. Tente de novo em instantes.');return}
-  if(!d||d.erro){ls.del(SESS);telaLogin('',d&&d.erro);return}
+  if(!d||d.erro){if(ls.get(SESS_ADM)){ls.set(SESS,ls.get(SESS_ADM));ls.del(SESS_ADM);return carregar(manterMes)}ls.del(SESS);telaLogin('',d&&d.erro);return}
   D=d;if(!manterMes||!MES){const ms=mesesComDado();MES=ultimoMesFechado();if(!ms.includes(MES))MES=ms[ms.length-1]}
   topo();rota()}
 function vazio(msg){$('#app').innerHTML=`<div class="card empty"><img src="marca/mestrinho.png" alt=""><p>${msg}</p></div>`}
 
 // ---------- topo e navegação ----------
+const ICO={inicio:'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',maquinas:'M5 3h14v18H5zM9 7h6v5H9zM9 16h2',financeiro:'M3 6h18v12H3zM3 10h18M7 15h3',locais:'M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',visitas:'M4 5h16v16H4zM4 9h16M9 3v4M15 3v4M8 14l2 2 4-4',estoque:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',placas:'M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0M12 12v8',contratos:'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h6',notas:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',acessos:'M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0M12 7a3 3 0 1 0 0-6'};
+const ico=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[k]||ICO.inicio}"/></svg>`;
+const SESS_ADM='mvt_sess_adm';
 function topo(){
-  $('#who').innerHTML=`Olá,<b>${esc(D.eu.nome)}</b><span class="badge">${PAPEIS[D.eu.papel]||esc(D.eu.papel)}</span><button class="sair" id="btnSair">Sair</button>`;
-  $('#btnSair').onclick=sair;
+  const vc=!!ls.get(SESS_ADM);
+  $('#who').innerHTML=`<button class="menu-bt" id="btnMenu" aria-label="Menu">☰</button><span class="who-t">Olá,<b>${esc(D.eu.nome)}</b><span class="badge">${PAPEIS[D.eu.papel]||esc(D.eu.papel)}</span></span><button class="sair" id="btnSair">${vc?'Voltar ao meu perfil':'Sair'}</button>`;
+  $('#btnSair').onclick=vc?voltarPerfil:sair;
   const t=[['inicio','Início']];if(D.pode.dinheiro)t.push(['maquinas','Máquinas']);
   if(D.pode.dinheiro)t.push(['financeiro','Financeiro']);if(D.pode.editar&&D.locais)t.push(['locais','Locais']);
   t.push(['visitas','Visitas']);if(D.pode.estoque)t.push(['estoque','Estoque']);if(D.pode.acessos||['franqueado','cliente_telemetria'].includes(D.eu.papel))t.push(['placas','Conecta']);t.push(['contratos','Contratos']);if(D.pode.acessos)t.push(['notas','Fiscal e notas']);if(D.pode.acessos)t.push(['acessos','Acessos']);
-  const tabs=$('#tabs');tabs.style.display='';tabs.innerHTML=t.map(([k,n])=>`<a href="#${k}" data-k="${k}">${n}</a>`).join('')}
+  const tabs=$('#tabs');tabs.style.display='';
+  tabs.innerHTML=`<div class="sb-logo"><img src="marca/logo-h.png" alt="MV Toy"></div>`+t.map(([k,n])=>`<a href="#${k}" data-k="${k}">${ico(k)}<span>${n}</span></a>`).join('')
+    +(D.eu.papel==='admin'&&!vc?`<div class="sb-vc"><label>Ver como</label><select id="selVc"><option value="">Escolha um perfil…</option></select><small>Veja o app como cada pessoa vê. Só leitura.</small></div>`:'')
+    +(vc?`<div class="sb-vc on"><b>Vendo como</b><span>${esc(D.eu.nome)} · ${PAPEIS[D.eu.papel]||''}</span><button class="btn" id="btnVolta">Voltar ao meu perfil</button></div>`:'');
+  document.body.classList.add('com-sb');document.body.classList.toggle('vendo-como',vc);
+  let bar=document.getElementById('vcBar');if(vc){if(!bar){bar=document.createElement('div');bar.id='vcBar';document.body.prepend(bar)}
+    bar.innerHTML=`👁 Você está vendo o app como <b>${esc(D.eu.nome)}</b> (${PAPEIS[D.eu.papel]||''}). Só leitura. <button id="vcVolta">Voltar ao meu perfil</button>`;$('#vcVolta').onclick=voltarPerfil}else if(bar)bar.remove();
+  if(vc)$('#btnVolta').onclick=voltarPerfil;
+  $('#btnMenu').onclick=()=>document.body.classList.toggle('sb-aberta');
+  tabs.onclick=e=>{if(e.target.closest('a'))document.body.classList.remove('sb-aberta')};
+  if(D.eu.papel==='admin'&&!vc){const sel=$('#selVc');
+    rpc('mvt_admin_listar',{p_sessao:S()}).then(l=>{if(!Array.isArray(l))return;sel.innerHTML='<option value="">Escolha um perfil…</option>'+l.filter(u=>u.papel!=='admin').sort((a,b)=>a.nome.localeCompare(b.nome)).map(u=>`<option value="${u.id}">${esc(u.nome)} · ${PAPEIS[u.papel]||u.papel}${u.ativo?'':' (bloqueado)'}</option>`).join('')});
+    sel.onchange=()=>{if(sel.value)verComo(sel.value)}}}
+async function verComo(id){const r=await rpc('mvt_admin_ver_como',{p_sessao:S(),p_acesso:id});if(r.erro){aviso(r.erro);return}
+  ls.set(SESS_ADM,S());ls.set(SESS,r.sessao);D=null;MES=null;location.hash='inicio';document.body.classList.remove('sb-aberta');await carregar()}
+async function voltarPerfil(){const adm=ls.get(SESS_ADM),s=S();if(!adm)return sair();try{await rpc('mvt_logout',{p_sessao:s})}catch(_){}
+  ls.set(SESS,adm);ls.del(SESS_ADM);D=null;MES=null;location.hash='acessos';await carregar()}
 function rota(){if(!D)return;const h=decodeURIComponent(location.hash.slice(1))||'inicio';
   const k=h.startsWith('m/')?'maquinas':h.startsWith('c/')?'contratos':h;document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
   window.scrollTo(0,0);

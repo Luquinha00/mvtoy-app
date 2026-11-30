@@ -1,0 +1,5 @@
+-- 30/11/2026 · "Ver como" (v35): o franqueador abre o app como outra pessoa, só leitura.
+-- mvt_sessoes.ver_como_de (admin que abriu); sessão-sombra vale 2h.
+-- mvt_admin_ver_como(p_sessao,p_acesso) cria a sessão; mvt_so_leitura(p_sessao) bloqueia gravação em
+-- salvar/apagar lançamento, movimento, visita, e pedir código/assinar contrato. Visualização de contrato não é registrada no histórico.
+-- Migração aplicada no Supabase como "mvt_ver_como_somente_leitura".
