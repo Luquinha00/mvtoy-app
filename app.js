@@ -258,6 +258,7 @@ function telaInicio(){
     if(semCom||semCusto)al.push(['b','i',`Para o lucro ficar real: ${semCom?semCom+' máquina(s) sem comissão do ponto':''}${semCom&&semCusto?' e ':''}${semCusto?semCusto+' sem custo de pelúcia':''}. Cadastre em Editar na ficha da máquina${semCusto?' ou registre a compra no Estoque':''}.`])}
   const semCont=D.maquinas.filter(m=>m.status==='Ativa'&&num((leit(m,ultimoMesFechado())||{}).dinheiro)>0&&!D.visitas.some(v=>v.codigo===m.codigo&&v.recolhido!=null&&diasDesde(v.data)<=31));
   if(semCont.length&&D.pode.visitar)al.push(['y','R$',`${semCont.length} máquina(s) recebem dinheiro e estão sem contagem do cofre há mais de 30 dias.`]);
+  if(D.eu.papel==='admin'){const mf2=mesAnterior(mesAtual());if(!D.lancamentos.some(l=>l.categoria===CAT_REP&&String(l.competencia).slice(0,10)===mf2))al.push(['y','$',`Repasses aos investidores de ${nomeMes(mf2)} ainda não lançados. <a href="#financeiro">Fazer o fechamento</a>`])}
   const prev=D.lancamentos.filter(l=>l.status==='previsto'&&l.tipo==='saida');
   if(prev.length)al.push(['y','$',`${prev.length} conta(s) previstas a pagar, total ${brl(prev.reduce((s,l)=>s+num(l.valor),0))}. <a href="#financeiro">Abrir financeiro</a>`]);
   h+=`<div class="grid2"><div class="card"><h2>Alertas</h2>${al.length?al.map(([c,i,t])=>`<div class="alerta"><i class="${c}">${i}</i><div>${t}</div></div>`).join(''):'<p class="sub">Tudo em ordem por aqui.</p>'}</div>`;
@@ -1174,3 +1175,43 @@ async function assistenteContrato(o){o=o||{};if(!CTR||!CTR.acessos){const r=awai
      if(sv.erro){g('#wMsg').textContent=sv.erro;return}
      if(!pai)await rpc('mvt_admin_contrato_termos',{p_sessao:S(),p_id:sv.id,p_dados:{modelo:dados.modelo,data_inicio:dados.data_inicio,valor_investido:dados.valor_investido,pct_investidor:dados.pct_investidor}});
      w.remove();CTR=null;location.hash='c/'+sv.id}})}
+
+// ---------- Repasses aos investidores: fechamento e lançamento automático no financeiro (v38) ----------
+const CAT_REP='Repasse ao investidor';
+function calcRepasses(mes,contratos){const R=D.resultados||[];
+  return contratos.filter(c=>c.tipo==='contrato'&&c.status!=='cancelado').map(c=>{
+    const cods=[...new Set([...(c.maquinas||[]),...((c.filhos||[]).filter(f=>f.status!=='cancelado').flatMap(f=>f.maquinas||[]))])];
+    let fatT=0,luc=0,sem=0;cods.forEach(cod=>{const m=maq(cod);if(!m)return;const f=fat(m,mes);if(f!==null)fatT+=f;const x=lucro(m,mes);if(x){luc+=x.lucro;if(x.semCusto)sem++}});
+    const T=c.termos||{};const inv=num(T.valor_investido)+num(T.aportes_inclusoes),rec=num(T.recebido_app)+num(T.recebido_ajuste);
+    const of=R.find(r=>r.sociedade===c.sociedade&&String(r.mes).slice(0,10)===mes);
+    let pct,regra;if(c.modelo==='retorno'&&rec<inv){pct=100;regra='100% até devolver o investido'}else{pct=num(T.pct_investidor||50);regra=pct+'% do lucro'}
+    let parte=Math.max(0,luc*pct/100);if(c.modelo==='retorno'&&pct===100&&inv>0)parte=Math.min(parte,inv-rec);
+    return {c,cods,fat:fatT,luc,pct,regra,parte:of?num(of.parte_investidor):Math.round(parte*100)/100,oficial:!!of,sem,inv,
+      nomes:c.partes.filter(p=>p.papel==='parte').map(p=>p.nome).join(' e ')}})}
+async function cardRepasses(alvo){if(D.eu.papel!=='admin')return;const box=document.createElement('div');box.className='card';box.id='cardRep';alvo.appendChild(box);
+  box.innerHTML='<h2>Repasses aos investidores</h2><p class="sub">Calculando…</p>';
+  const r=await rpc('mvt_contratos_listar',{p_sessao:S()});if(r.erro){box.innerHTML='<p class="sub">'+esc(r.erro)+'</p>';return}CTR=r;
+  const ms=mesesComDado().filter(m=>m<mesAtual());let mes=ms.includes(mesAnterior(mesAtual()))?mesAnterior(mesAtual()):ms[ms.length-1];
+  const desenha=()=>{const L=calcRepasses(mes,r.contratos||[]);const venc=new Date(mes+'T12:00:00');venc.setMonth(venc.getMonth()+1);venc.setDate(10);
+    const ja=D.lancamentos.filter(l=>l.categoria===CAT_REP&&String(l.competencia).slice(0,10)===mes);
+    box.innerHTML=`<h2>Repasses aos investidores</h2>
+     <p class="sub">Fechamento do mês pela regra do contrato de cada investidor. Ao lançar, cada repasse entra aqui no financeiro como <b>conta a pagar</b> (Pix) com vencimento em <b>${dataBR(venc.toISOString())}</b>. Depois do Pix, abra o lançamento e marque como pago.</p>
+     <label class="sub">Mês do fechamento <select id="repMes">${ms.slice().reverse().map(m=>`<option value="${m}" ${m===mes?'selected':''}>${nomeMes(m)}</option>`).join('')}</select></label>
+     <div class="wrap"><table><tr><th>Investidor</th><th class="r">Faturamento</th><th class="r">Lucro</th><th>Regra</th><th class="r">Pix a enviar</th><th>Situação</th></tr>
+     ${L.map((x,i)=>{const l=ja.find(j=>String(j.descricao||'').startsWith('Repasse · '+x.c.sociedade+' · '));
+       return `<tr><td><b>${esc(x.nomes)}</b><small>${x.cods.length} máquina(s)${x.sem?` · <span style="color:#E23A2D">${x.sem} sem custo de prêmio</span>`:''}${x.c.status!=='assinado'?' · contrato ainda não assinado':''}</small></td>
+       <td class="r">${brl(x.fat)}</td><td class="r">${brl(x.luc)}</td><td>${esc(x.regra)}${x.oficial?'<small>fechamento já registrado</small>':''}</td>
+       <td class="r"><input class="repV" data-i="${i}" type="number" step="0.01" value="${x.parte.toFixed(2)}" style="width:110px;text-align:right" ${l?'disabled':''}></td>
+       <td>${l?`<span class="st ${l.status==='pago'?'':'y'}">${l.status==='pago'?'Pago':'Lançado · a pagar'}</span>`:'<span class="st off">Não lançado</span>'}</td></tr>`}).join('')||'<tr><td class="sub" colspan="6">Nenhum contrato de investidor cadastrado.</td></tr>'}</table></div>
+     <p class="sub" style="font-size:12px">Confira antes de lançar: o lucro desconta comissão do ponto, prêmios, taxas de cartão, custos do local e despesas lançadas. Dá para corrigir o valor na coluna "Pix a enviar".</p>
+     <div class="bts"><button class="btn" id="repLancar" ${L.length&&L.some((x,i)=>!ja.some(j=>String(j.descricao||'').startsWith('Repasse · '+x.c.sociedade+' · ')))?'':'disabled'}>Lançar no financeiro</button></div><div class="msg" id="repMsg"></div>`;
+    box.querySelector('#repMes').onchange=e=>{mes=e.target.value;desenha()};
+    box.querySelector('#repLancar').onclick=async()=>{const vs=[...box.querySelectorAll('.repV')];
+      const itens=L.map((x,i)=>({sociedade:x.c.sociedade,faturamento:x.fat,resultado:x.luc,parte:num(vs[i].value),investido:x.inv,regra:x.regra}));
+      if(!confirm(`Lançar ${itens.filter(x=>x.parte>0).length} repasse(s) de ${nomeMes(mes)} como contas a pagar?`))return;
+      box.querySelector('#repMsg').textContent='Lançando…';
+      const q=await rpc('mvt_admin_repasse_lancar',{p_sessao:S(),p_mes:mes,p_itens:itens});if(q.erro){box.querySelector('#repMsg').textContent=q.erro;return}
+      aviso(`${q.lancamentos} repasse(s) lançado(s) no financeiro, vencimento ${dataBR(q.vencimento)}.`);await carregar(true);location.hash='financeiro'}};
+  desenha()}
+const _telaFin=telaFinanceiro;
+telaFinanceiro=function(){_telaFin();if(D.eu.papel==='admin')cardRepasses($('#app'))};
