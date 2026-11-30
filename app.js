@@ -3,7 +3,7 @@ const URL_SB='https://koxormltidkmdwxgqbsm.supabase.co', KEY='sb_publishable_J7P
 const SESS='mvt_sess';
 const MESES_N=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const PAPEIS={admin:'Franqueador',socio:'Sócio',franqueado:'Franqueado',investidor:'Investidor',reabastecedor:'Reabastecedor',cliente_telemetria:'Cliente Telemetria',financeiro:'Financeiro'};
-const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Contabilidade','Pessoal e diárias','Veículo e deslocamento','Marcas e registro','Outras saídas'];
+const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Contabilidade','Pessoal e diárias','Veículo e deslocamento','Marcas e registro','Compra de máquinas','Outras saídas'];
 const CAT_ENTRADA=['Venda de máquina ou peça','Aporte','Reembolso','Outras entradas'];
 const STATUS=['Ativa','Manutenção','Parada','Em estoque'];
 const PAGTO=[['pix','Pix','#4A37B5'],['debito','Débito','#52C4EA'],['credito','Crédito','#FFC61C'],['dinheiro','Dinheiro','#14653A'],['remoto','Remoto','#E23A2D']];
@@ -28,6 +28,8 @@ let D=null, MES=null;
 // ---------- cálculos ----------
 const leit=(m,mes)=>m.leituras.find(l=>String(l.mes).slice(0,10)===mes);
 const CAT_PREMIO='Prêmios e pelúcias', CAT_COM='Aluguel ou comissão do ponto';
+// Lançamentos gerais (sem máquina) que ficam no caixa mas não entram no lucro do mês: o lucro já desconta isso máquina a máquina (pelúcias que saíram, comissão, telemetria, imposto) ou não é custo do mês (compra de máquina, repasse, aporte).
+const FORA_RESULTADO=['Prêmios e pelúcias','Compra de máquinas','Impostos','Repasse ao investidor','Telemetria e internet','Aluguel ou comissão do ponto','Aporte'];
 // dinheiro: vale a contagem do cofre; sem contagem no mês, usa a telemetria (nunca soma os dois)
 function dinheiroContado(m,mes){const vs=D.visitas.filter(v=>v.codigo===m.codigo&&String(v.data).slice(0,7)===mes.slice(0,7)&&v.recolhido!=null);return vs.length?vs.reduce((s,v)=>s+num(v.recolhido),0):null}
 function receita(m,mes){const l=leit(m,mes),c=dinheiroContado(m,mes);if(!l)return c;return num(l.faturamento)-num(l.dinheiro)+(c!==null?c:num(l.dinheiro))}
@@ -73,7 +75,7 @@ function lucro(m,mes){const rec=receita(m,mes);if(rec===null)return null;const l
   return {imp,impTxt:fx?(REGIME_TXT[fx.regime]||fx.regime)+(fx.regime==='mei'?' · DAS fixo':' · '+(num(fx.aliq_maquinas)*100).toFixed(2).replace('.',',')+'%'):'',rec,eletr:l?num(l.faturamento)-num(l.dinheiro):0,dinTel:l?num(l.dinheiro):null,dinCont:cont,ps,cp,custoP,devida,pagaCom,com,outras,ent,taxa,local:loc.v,localDet:loc.det,
     lucro:rec-(custoP||0)-com-outras-taxa-loc.v-imp+ent,semCusto:custoP===null,semComissao:!num(m.comissao_pct)&&!num(m.comissao_fixa)&&!pagaCom}}
 function lucroRede(mes){let t=0,rec=0,falta=0;D.maquinas.forEach(m=>{const x=lucro(m,mes);if(x){t+=x.lucro;rec+=x.rec;if(x.semCusto)falta++}});
-  const ger=lancMes(mes).filter(l=>!l.codigo);t+=ger.filter(l=>l.tipo==='entrada').reduce((s,l)=>s+num(l.valor),0)-ger.filter(l=>l.tipo==='saida').reduce((s,l)=>s+num(l.valor),0);
+  const ger=lancMes(mes).filter(l=>!l.codigo&&!FORA_RESULTADO.includes(l.categoria));t+=ger.filter(l=>l.tipo==='entrada').reduce((s,l)=>s+num(l.valor),0)-ger.filter(l=>l.tipo==='saida').reduce((s,l)=>s+num(l.valor),0);
   return {lucro:t,rec,falta}}
 function mesesComDado(){const s=new Set();D.maquinas.forEach(m=>m.leituras.forEach(l=>s.add(String(l.mes).slice(0,10))));
   D.lancamentos.forEach(l=>s.add(String(l.competencia).slice(0,10)));s.add(mesAtual());return [...s].sort()}
@@ -1258,3 +1260,34 @@ function telDe(m){const ls=(m.leituras||[]).slice().sort((a,b)=>String(b.mes).lo
   if(/conecta/i.test(f))return 'Telemetria MV Toy Conecta';if(/vendpago/i.test(f))return 'Telemetria VendPago';if(/pagplush/i.test(f))return 'Telemetria PagPlush';
   if(/ki do[cç]ura/i.test(m.ponto||'')||/ki do[cç]ura/i.test(m.tipo||''))return 'Telemetria VendPago';
   return linhaDe(m.tipo)==='pulso'?'Telemetria PagPlush (sem venda ainda)':'Telemetria a definir'}
+
+// ---------- investimentos: quanto cada investidor aportou, recebeu e falta recuperar (v45) ----------
+async function cardInvestimentos(root){const L=await rpc('mvt_investimentos',{p_sessao:S()});if(!Array.isArray(L)||!L.length||location.hash.slice(1)!=='financeiro')return;
+  const ed=['admin','financeiro'].includes(D.eu.papel)&&!ls.get(SESS_ADM);
+  const T=L.reduce((t,x)=>({i:t.i+num(x.investido),p:t.p+num(x.pendente),r:t.r+num(x.recebido)}),{i:0,p:0,r:0});
+  const box=document.createElement('div');box.className='card';box.id='cInv';
+  box.innerHTML=`<h2>${D.eu.papel==='investidor'?'Meu investimento':'Investimentos por investidor'}${ed?'<button class="btn acao" id="novoAp">+ Aporte</button>':''}</h2>
+   <div class="wrap"><table><tr><th>Investidor</th><th class="r">Investido</th><th class="r">A aportar</th><th class="r">Já recebeu</th><th class="r">Falta recuperar</th><th class="r cj">Recuperado</th></tr>`+
+   L.map((x,i)=>{const inv=num(x.investido),rec=num(x.recebido),pct=inv?Math.min(100,Math.round(rec/inv*100)):0;
+    return `<tr class="clic" data-inv="${i}"><td><b>${esc(x.sociedade)}</b><small>${esc(x.maquinas||'')}</small></td><td class="r">${brl0(inv)}</td><td class="r">${num(x.pendente)?`<span style="color:var(--rt)">${brl0(x.pendente)}</span>`:'—'}</td>
+     <td class="r" style="color:var(--vd)">${brl0(rec)}</td><td class="r"><b>${brl0(Math.max(0,inv-rec))}</b></td><td class="r cj"><div class="bar"><i style="width:${pct}%;background:var(--vd)"></i></div><small>${pct}%</small></td></tr>
+     <tr class="inv-det" data-det="${i}" style="display:none"><td colspan="6"><table>${(x.aportes||[]).map(a=>`<tr ${ed?`class="clic" data-ap='${esc(JSON.stringify({...a,sociedade:x.sociedade}))}'`:''}><td>${a.data?dataBR(a.data):'<small>sem data</small>'}</td><td>${esc(a.descricao)}${a.obs?`<small>${esc(a.obs)}</small>`:''}</td><td>${a.status==='pendente'?'<span class="st y">a aportar</span>':'<span class="st g">aportado</span>'}</td><td class="r">${brl(a.valor)}</td></tr>`).join('')}</table></td></tr>`}).join('')+
+   (L.length>1?`<tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl0(T.i)}</b></td><td class="r"><b>${brl0(T.p)}</b></td><td class="r"><b>${brl0(T.r)}</b></td><td class="r"><b>${brl0(Math.max(0,T.i-T.r))}</b></td><td class="cj"></td></tr>`:'')+
+   `</table></div><p class="mini" style="margin-top:6px">Investido = aportes já feitos. Já recebeu = repasses fechados no app (e ajustes do contrato). Toque no nome para ver cada aporte.</p>`;
+  const ref=root.querySelector('.kpis');ref&&ref.nextSibling?root.insertBefore(box,ref.nextSibling):root.appendChild(box);
+  box.querySelectorAll('[data-inv]').forEach(r=>r.onclick=()=>{const d=box.querySelector(`[data-det="${r.dataset.inv}"]`);d.style.display=d.style.display==='none'?'':'none'});
+  if(ed){box.querySelector('#novoAp').onclick=()=>formAporte({sociedade:L[0].sociedade},L);
+    box.querySelectorAll('[data-ap]').forEach(r=>r.onclick=e=>{e.stopPropagation();formAporte(JSON.parse(r.dataset.ap),L)})}}
+function formAporte(a,L){a=a||{};
+  modal(`<h3>${a.id?'Editar':'Novo'} aporte</h3><form class="form" id="fAp">
+   <div><label>Investidor / sociedade</label><input id="apS" list="apSL" required value="${esc(a.sociedade||'')}"><datalist id="apSL">${L.map(x=>`<option>${esc(x.sociedade)}</option>`).join('')}</datalist></div>
+   <div><label>Descrição</label><input id="apD" required value="${esc(a.descricao||'')}" placeholder="Ex.: parcela 3 da máquina de soco"></div>
+   <div class="lin"><div><label>Valor (R$)</label><input id="apV" type="number" step="0.01" min="0" required value="${a.valor||''}"></div><div><label>Data</label><input id="apDt" type="date" value="${a.data?String(a.data).slice(0,10):''}"></div></div>
+   <div class="lin"><div><label>Situação</label><select id="apSt"><option value="pago" ${a.status!=='pendente'?'selected':''}>Aportado</option><option value="pendente" ${a.status==='pendente'?'selected':''}>A aportar</option></select></div><div><label>Máquina (opcional)</label><input id="apC" value="${esc(a.codigo||'')}" placeholder="MVT-0000"></div></div>
+   <div><label>Observação</label><input id="apO" value="${esc(a.obs||'')}"></div>
+   <div class="msg" id="apM"></div><div class="bts">${a.id?'<button type="button" class="btn s" id="apX">Apagar</button>':''}<button type="button" class="btn s" data-fechar>Cancelar</button><button class="btn">Salvar</button></div></form>`,w=>{
+   const g=id=>w.querySelector(id);
+   const go=async ap=>{const r=await rpc('mvt_admin_aporte_salvar',{p_sessao:S(),p_id:a.id||null,p_sociedade:g('#apS').value.trim(),p_descricao:g('#apD').value.trim(),p_valor:+g('#apV').value||0,p_data:g('#apDt').value||null,p_status:g('#apSt').value,p_codigo:g('#apC').value.trim().toUpperCase(),p_obs:g('#apO').value.trim(),p_apagar:!!ap});
+     if(r.erro){g('#apM').textContent=r.erro;return}w.remove();telaFinanceiro()};
+   g('#fAp').onsubmit=e=>{e.preventDefault();go(false)};if(g('#apX'))g('#apX').onclick=()=>{if(confirm('Apagar este aporte?'))go(true)}})}
+const _telaFin2=telaFinanceiro;telaFinanceiro=function(){_telaFin2();cardInvestimentos($('#app'))};
