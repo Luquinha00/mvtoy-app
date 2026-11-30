@@ -183,7 +183,7 @@ function rota(){if(!D)return;const h=decodeURIComponent(location.hash.slice(1))|
   if(h==='locais'&&!(D.pode.editar&&D.locais))return telaInicio();
   ({locais:telaLocais,inicio:telaInicio,maquinas:telaMaquinas,financeiro:telaFinanceiro,visitas:telaVisitas,estoque:telaEstoque,placas:telaPlacas,acessos:telaAcessos,notas:telaNotas,contratos:telaContratos}[h]||telaInicio)()}
 window.addEventListener('hashchange',rota);
-function seletorMes(){const ms=mesesComDado().slice(-13);
+function seletorMes(){const ms=mesesComDado().slice(-13);setTimeout(()=>document.querySelectorAll('.meses button.on').forEach(b=>b.scrollIntoView({block:'nearest',inline:'center'})),0);
   return `<div class="meses">${ms.map(m=>`<button data-mes="${m}" class="${m===MES?'on':''}">${nomeMes(m)}${m===mesAtual()?' •':''}</button>`).join('')}</div>`}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-mes]');if(b){MES=b.dataset.mes;rota()}
   const tr=e.target.closest('tr[data-cod]');if(tr&&!e.target.closest('button,a'))location.hash='m/'+tr.dataset.cod});
@@ -294,7 +294,7 @@ function telaMaquinas(){
     const mx=Math.max(1,...ms.map(x=>x.f||0));const tot=ms.reduce((s,x)=>s+(x.f||0),0);
     return `<p class="sub" style="margin-bottom:6px">${ms.length} máquina(s) · ${brl(tot)} em ${nomeMes(MES)}</p><div class="wrap"><table><tr><th>Máquina</th><th class="cj">Ponto</th><th>Situação</th><th class="r">Faturamento</th><th class="r cj">Resultado</th></tr>`+
     ms.map(({m,f,ant,c})=>{const dv=(MES!==mesAtual()&&f!==null&&ant>0)?(f/ant-1)*100:null;
-     return `<tr class="clic" data-cod="${m.codigo}"><td><a class="mvt" href="#m/${m.codigo}">${m.codigo}</a><small>${esc(m.tipo)}${m.premio&&m.premio!=='sem prêmio'?' · '+esc(m.premio):''}${m.jogada?' · '+esc(m.jogada):''} · ${LINHAS[linhaDe(m.tipo)].nome}${marcaDe(m)!=='MV Toy'?' · <b>'+esc(marcaDe(m))+'</b>':''}</small><small class="so-mob">${esc(m.ponto)}</small></td>
+     return `<tr class="clic" data-cod="${m.codigo}"><td><a class="mvt" href="#m/${m.codigo}">${m.codigo}</a><small>${esc(m.tipo)}${m.premio&&m.premio!=='sem prêmio'?' · '+esc(m.premio):''}${m.jogada?' · '+esc(m.jogada):''} · ${telDe(m)}${marcaDe(m)!=='MV Toy'?' · <b>'+esc(marcaDe(m))+'</b>':''}</small><small class="so-mob">${esc(m.ponto)}</small></td>
      <td class="cj">${esc(m.ponto)}<small>${esc(m.cidade)}${D.eu.papel!=='investidor'?` · Investidor: <b>${esc(m.investidor||'MV Toy (própria)')}</b> · Cuida: ${esc(m.operador||'MV Toy')}`:''}</small></td><td>${stTag(m)}</td>
      <td class="r">${f===null?'<small>sem dado</small>':brl(f)+(dv===null?'':`<small style="color:${dv>=0?'var(--vd)':'var(--rt)'}">${dv>=0?'▲':'▼'} ${Math.abs(dv).toFixed(0)}%</small>`)}<div class="bar"><i style="width:${f?Math.round(f/mx*100):0}%"></i></div></td>
      <td class="r cj">${c.saidas||c.entradas?brl(c.resultado):'<small>—</small>'}</td></tr>`}).join('')+`</table></div>`};
@@ -405,7 +405,8 @@ function telaFinanceiro(){const c=contas(MES);const lm=lancMes(MES);const LR=luc
   h+=`<div class="card"><h2>Lucro por máquina · ${nomeMes(MES)} ${parcial()}<button class="btn s acao" id="csv">Baixar planilha</button></h2><div class="wrap"><table><tr><th>Máquina</th><th class="r">Receita</th><th class="r cj">Pelúcias</th><th class="r cj">Comissão</th><th class="r cj">Outras</th><th class="r">Lucro</th></tr>`+
     xs.sort((a,b)=>b.x.lucro-a.x.lucro).map(({m,x})=>`<tr class="clic" data-cod="${m.codigo}"><td><span class="mvt">${m.codigo}</span><small>${esc(m.ponto)}</small></td><td class="r">${brl0(x.rec)}</td>
     <td class="r cj">${x.custoP===null?'<span class="st y">?</span>':x.custoP?brl0(x.custoP):'—'}</td><td class="r cj">${x.com?brl0(x.com):'—'}</td><td class="r cj">${x.outras?brl0(x.outras):'—'}</td>
-    <td class="r" style="color:${x.lucro>=0?'var(--vd)':'var(--rt)'}"><b>${brl0(x.lucro)}</b></td></tr>`).join('')+`</table></div>
+    <td class="r" style="color:${x.lucro>=0?'var(--vd)':'var(--rt)'}"><b>${brl0(x.lucro)}</b></td></tr>`).join('')+``+(()=>{const tem=new Set(xs.map(o=>o.m.codigo));const sem=D.maquinas.filter(m=>!tem.has(m.codigo)&&m.status!=='Em estoque').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+      return sem.map(m=>`<tr class="clic sem-v" data-cod="${m.codigo}"><td><span class="mvt">${m.codigo}</span><small>${esc(m.ponto)}</small></td><td class="r" colspan="5"><span class="st y">sem venda registrada em ${nomeMes(MES)}</span><small>${telDe(m)}</small></td></tr>`).join('')})()+`</table></div>
     <p class="mini" style="margin-top:6px">Lucro = receita − pelúcias que saíram × custo − comissão (paga ou, se não lançada, a combinada) − outras despesas da máquina. “?” = falta o custo da pelúcia (cadastre na máquina ou registre a compra no Estoque).</p></div>`;
   h+=`<div class="card"><h2>Lançamentos · ${nomeMes(MES)}${D.pode.lancar?'<button class="btn acao" id="novoL">+ Novo lançamento</button>':''}</h2>${tabelaLanc(lm,true)}</div>`;
   const prev=D.lancamentos.filter(l=>l.status==='previsto').sort((a,b)=>String(a.data).localeCompare(String(b.data)));
@@ -1239,3 +1240,9 @@ async function cardDocumentos(cod){if(D.eu.papel!=='admin')return;const L=await 
      <p style="margin-top:8px">${r.drive_contrato?`<a href="${esc(r.drive_contrato)}" target="_blank" rel="noopener">Abrir contrato (Drive)</a>`:''}${r.drive_anexos?` · <a href="${esc(r.drive_anexos)}" target="_blank" rel="noopener">Anexos</a>`:''}${d.url?` · <a href="${esc(d.url)}" target="_blank" rel="noopener">Pasta</a>`:''}</p>`}).join('<hr>');
   $('#app').appendChild(box)}
 const _telaMaq=telaMaquina;telaMaquina=function(cod){_telaMaq(cod);cardDocumentos(cod)};
+
+// telemetria real da máquina (v41): vem da fonte das leituras; Conecta só quando a placa estiver ligada
+function telDe(m){const ls=(m.leituras||[]).slice().sort((a,b)=>String(b.mes).localeCompare(String(a.mes)));const f=String((ls[0]||{}).fonte||'');
+  if(/conecta/i.test(f))return 'Telemetria MV Toy Conecta';if(/vendpago/i.test(f))return 'Telemetria VendPago';if(/pagplush/i.test(f))return 'Telemetria PagPlush';
+  if(/ki do[cç]ura/i.test(m.ponto||'')||/ki do[cç]ura/i.test(m.tipo||''))return 'Telemetria VendPago';
+  return linhaDe(m.tipo)==='pulso'?'Telemetria PagPlush (sem venda ainda)':'Telemetria a definir'}

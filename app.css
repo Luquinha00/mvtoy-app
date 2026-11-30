@@ -158,3 +158,19 @@ nav.tabs a svg{flex:none}
  body.com-sb main{margin-top:-48px}
  body.com-sb footer{padding-bottom:30px}
 }
+/* ===== topo enxuto + seletor de meses (v41) ===== */
+.meses{background:#fff;border:1px solid var(--ln);border-radius:16px;padding:5px;gap:2px;box-shadow:0 2px 10px rgba(33,28,94,.05);scroll-snap-type:x proximity;scrollbar-width:none}
+.meses::-webkit-scrollbar{display:none}
+.meses button{border:0;background:transparent;padding:7px 13px;border-radius:12px;scroll-snap-align:center;cursor:pointer;transition:background .15s}
+.meses button:hover{background:var(--lav)}
+.meses button.on{background:var(--mar);color:#fff}
+@media(min-width:901px){
+ body.com-sb .top{padding:14px 28px;background:linear-gradient(90deg,var(--rxe) 0%,var(--roxo) 60%,#5B47D0 100%)}
+ body.com-sb main{margin-top:0;padding-top:22px}
+ body.com-sb .top .who{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-size:14px}
+ body.com-sb .top .who-t{display:flex;align-items:center;gap:8px;opacity:.95}
+ body.com-sb .top .who b{display:inline;font-size:16px}
+ body.com-sb .top .badge{margin:0}
+ body.com-sb .top .sair{margin-left:auto;font-size:12.5px;padding:6px 14px;border-radius:14px;cursor:pointer}
+ body.com-sb .top .sair:hover{background:rgba(255,255,255,.25)}
+}
