@@ -402,12 +402,24 @@ function telaFinanceiro(){const c=contas(MES);const lm=lancMes(MES);const LR=luc
   const res=D.resultados.filter(r=>String(r.mes).slice(0,10)===MES);
   if(res.length)h+=`<div class="card"><h2>Fechamento das sociedades · ${nomeMes(MES)}</h2><div class="wrap"><table><tr><th>Sociedade</th><th class="r">Faturamento</th><th class="r">Resultado</th><th class="r">Parte do investidor</th><th class="r cj">Rendimento</th></tr>`+
     res.map(r=>`<tr><td>${esc(r.sociedade)}<small>${esc(r.documento||'')}</small></td><td class="r">${brl(r.faturamento)}</td><td class="r">${brl(r.resultado)}</td><td class="r"><b style="color:var(--vd)">${brl(r.parte_investidor)}</b></td><td class="r cj">${String(r.rendimento_pct).replace('.',',')}%</td></tr>`).join('')+`</table></div><p class="mini" style="margin-top:6px">O fechamento completo, com os comprovantes, é enviado todo dia 10.</p></div>`;
-  h+=`<div class="card"><h2>Lucro por máquina · ${nomeMes(MES)} ${parcial()}<button class="btn s acao" id="csv">Baixar planilha</button></h2><div class="wrap"><table><tr><th>Máquina</th><th class="r">Receita</th><th class="r cj">Pelúcias</th><th class="r cj">Comissão</th><th class="r cj">Outras</th><th class="r">Lucro</th></tr>`+
+  {const tem=new Set(xs.map(o=>o.m.codigo));
+   const sem=D.maquinas.filter(m=>!tem.has(m.codigo)&&m.status!=='Em estoque'&&(MES===mesAtual()||(m.leituras||[]).some(l=>String(l.mes).slice(0,10)<=MES))).sort((a,b)=>a.codigo.localeCompare(b.codigo))
+     .map(m=>{const loc=custoLocal(m,MES);const al=num(m.comissao_fixa);return {m,al,loc:loc.v,det:loc.det,lucro:-(al+loc.v)}});
+   const T={rec:0,com:0,loc:0,tx:0,out:0,luc:0};
+   xs.forEach(({x})=>{T.rec+=x.rec;T.com+=x.com;T.loc+=x.local;T.tx+=x.taxa+x.imp;T.out+=(x.custoP||0)+x.outras-x.ent;T.luc+=x.lucro});
+   sem.forEach(o=>{T.com+=o.al;T.loc+=o.loc;T.luc+=o.lucro});
+   const cor=v=>`color:${v>=0?'var(--vd)':'var(--rt)'}`,neg=v=>v?'− '+brl0(v):'—';
+   h+=`<div class="card"><h2>Ganho real por máquina · ${nomeMes(MES)} ${parcial()}<button class="btn s acao" id="csv">Baixar planilha</button></h2>
+    <div class="wrap"><table class="lpm"><tr><th>Máquina</th><th class="r">Receita</th><th class="r">Aluguel / comissão</th><th class="r cj">Sistema e internet</th><th class="r cj">Taxas e impostos</th><th class="r cj">Pelúcias e outras</th><th class="r">Ganho real</th></tr>`+
     xs.sort((a,b)=>b.x.lucro-a.x.lucro).map(({m,x})=>`<tr class="clic" data-cod="${m.codigo}"><td><span class="mvt">${m.codigo}</span><small>${esc(m.ponto)}</small></td><td class="r">${brl0(x.rec)}</td>
-    <td class="r cj">${x.custoP===null?'<span class="st y">?</span>':x.custoP?brl0(x.custoP):'—'}</td><td class="r cj">${x.com?brl0(x.com):'—'}</td><td class="r cj">${x.outras?brl0(x.outras):'—'}</td>
-    <td class="r" style="color:${x.lucro>=0?'var(--vd)':'var(--rt)'}"><b>${brl0(x.lucro)}</b></td></tr>`).join('')+``+(()=>{const tem=new Set(xs.map(o=>o.m.codigo));const sem=D.maquinas.filter(m=>!tem.has(m.codigo)&&m.status!=='Em estoque').sort((a,b)=>a.codigo.localeCompare(b.codigo));
-      return sem.map(m=>`<tr class="clic sem-v" data-cod="${m.codigo}"><td><span class="mvt">${m.codigo}</span><small>${esc(m.ponto)}</small></td><td class="r" colspan="5"><span class="st y">sem venda registrada em ${nomeMes(MES)}</span><small>${telDe(m)}</small></td></tr>`).join('')})()+`</table></div>
-    <p class="mini" style="margin-top:6px">Lucro = receita − pelúcias que saíram × custo − comissão (paga ou, se não lançada, a combinada) − outras despesas da máquina. “?” = falta o custo da pelúcia (cadastre na máquina ou registre a compra no Estoque).</p></div>`;
+     <td class="r">${neg(x.com)}<small>${num(m.comissao_fixa)?brl0(m.comissao_fixa)+' fixo':num(m.comissao_pct)?String(num(m.comissao_pct)).replace('.',',')+'%':''}</small></td>
+     <td class="r cj" title="${esc(x.localDet)}">${neg(x.local)}</td><td class="r cj">${neg(x.taxa+x.imp)}</td>
+     <td class="r cj">${x.custoP===null?'<span class="st y">?</span>':neg((x.custoP||0)+x.outras-x.ent)}</td>
+     <td class="r" style="${cor(x.lucro)}"><b>${brl0(x.lucro)}</b></td></tr>`).join('')+
+    sem.map(o=>`<tr class="clic sem-v" data-cod="${o.m.codigo}"><td><span class="mvt">${o.m.codigo}</span><small>${esc(o.m.ponto)} · <span class="st y">sem venda em ${nomeMes(MES)}</span></small><small>${telDe(o.m)}</small></td><td class="r">—</td>
+     <td class="r">${neg(o.al)}</td><td class="r cj" title="${esc(o.det)}">${neg(o.loc)}</td><td class="r cj">—</td><td class="r cj">—</td><td class="r" style="${cor(o.lucro)}"><b>${brl0(o.lucro)}</b></td></tr>`).join('')+
+    `<tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl0(T.rec)}</b></td><td class="r"><b>${neg(T.com)}</b></td><td class="r cj"><b>${neg(T.loc)}</b></td><td class="r cj"><b>${neg(T.tx)}</b></td><td class="r cj"><b>${neg(T.out)}</b></td><td class="r" style="${cor(T.luc)}"><b>${brl0(T.luc)}</b></td></tr></table></div>
+    <p class="mini" style="margin-top:6px">Ganho real = receita − aluguel ou comissão do ponto − sistema (telemetria) e internet do local (dividida entre as máquinas do ponto) − taxas da maquininha e impostos − pelúcias e outras despesas. Máquina sem venda no mês ainda paga aluguel e sistema. Passe o mouse em “Sistema e internet” para ver o detalhe.</p></div>`}
   h+=`<div class="card"><h2>Lançamentos · ${nomeMes(MES)}${D.pode.lancar?'<button class="btn acao" id="novoL">+ Novo lançamento</button>':''}</h2>${tabelaLanc(lm,true)}</div>`;
   const prev=D.lancamentos.filter(l=>l.status==='previsto').sort((a,b)=>String(a.data).localeCompare(String(b.data)));
   if(prev.length)h+=`<div class="card"><h2>Contas a pagar (todos os meses)</h2>${tabelaLanc(prev,true)}</div>`;

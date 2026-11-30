@@ -174,3 +174,4 @@ nav.tabs a svg{flex:none}
  body.com-sb .top .sair{margin-left:auto;font-size:12.5px;padding:6px 14px;border-radius:14px;cursor:pointer}
  body.com-sb .top .sair:hover{background:rgba(255,255,255,.25)}
 }
+.lpm tr.tot td{border-top:2px solid var(--ln);background:var(--lav)}.lpm td small{display:block}
