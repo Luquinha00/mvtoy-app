@@ -1,0 +1,6 @@
+-- 30/11/2026 · Contratos com assinatura no próprio app (v34)
+-- Tabelas: mvt_contratos, mvt_contrato_partes, mvt_contrato_codigos, mvt_contrato_eventos (RLS ligado, acesso só via RPC).
+-- RPCs: mvt_contratos_listar, mvt_contrato_ver, mvt_admin_contrato_salvar, mvt_admin_contrato_acao (liberar/rascunho/cancelar/nova_versao),
+--       mvt_contrato_pedir_codigo (código de 6 dígitos por e-mail, 15 min), mvt_contrato_assinar (nome + CPF/CNPJ validado + código + hash SHA-256).
+-- Trava: não libera contrato com "[A CONFIRMAR" no texto; texto liberado fica travado pelo hash.
+-- Modelo de texto: mvt_config.contrato_modelo_parceria. Migração aplicada no Supabase como "mvt_contratos_assinatura".

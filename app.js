@@ -150,16 +150,17 @@ function topo(){
   $('#btnSair').onclick=sair;
   const t=[['inicio','Início']];if(D.pode.dinheiro)t.push(['maquinas','Máquinas']);
   if(D.pode.dinheiro)t.push(['financeiro','Financeiro']);if(D.pode.editar&&D.locais)t.push(['locais','Locais']);
-  t.push(['visitas','Visitas']);if(D.pode.estoque)t.push(['estoque','Estoque']);if(D.pode.acessos||['franqueado','cliente_telemetria'].includes(D.eu.papel))t.push(['placas','Conecta']);if(D.pode.acessos)t.push(['notas','Fiscal e notas']);if(D.pode.acessos)t.push(['acessos','Acessos']);
+  t.push(['visitas','Visitas']);if(D.pode.estoque)t.push(['estoque','Estoque']);if(D.pode.acessos||['franqueado','cliente_telemetria'].includes(D.eu.papel))t.push(['placas','Conecta']);t.push(['contratos','Contratos']);if(D.pode.acessos)t.push(['notas','Fiscal e notas']);if(D.pode.acessos)t.push(['acessos','Acessos']);
   const tabs=$('#tabs');tabs.style.display='';tabs.innerHTML=t.map(([k,n])=>`<a href="#${k}" data-k="${k}">${n}</a>`).join('')}
 function rota(){if(!D)return;const h=decodeURIComponent(location.hash.slice(1))||'inicio';
-  const k=h.startsWith('m/')?'maquinas':h;document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
+  const k=h.startsWith('m/')?'maquinas':h.startsWith('c/')?'contratos':h;document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
   window.scrollTo(0,0);
   if(h.startsWith('m/'))return telaMaquina(h.slice(2));
+  if(h.startsWith('c/'))return telaContrato(h.slice(2));
   if(h==='placas'&&!(D.pode.acessos||['franqueado','cliente_telemetria'].includes(D.eu.papel)))return telaInicio();
   if((h==='acessos'||h==='notas')&&!D.pode.acessos)return telaInicio();
   if(h==='locais'&&!(D.pode.editar&&D.locais))return telaInicio();
-  ({locais:telaLocais,inicio:telaInicio,maquinas:telaMaquinas,financeiro:telaFinanceiro,visitas:telaVisitas,estoque:telaEstoque,placas:telaPlacas,acessos:telaAcessos,notas:telaNotas}[h]||telaInicio)()}
+  ({locais:telaLocais,inicio:telaInicio,maquinas:telaMaquinas,financeiro:telaFinanceiro,visitas:telaVisitas,estoque:telaEstoque,placas:telaPlacas,acessos:telaAcessos,notas:telaNotas,contratos:telaContratos}[h]||telaInicio)()}
 window.addEventListener('hashchange',rota);
 function seletorMes(){const ms=mesesComDado().slice(-13);
   return `<div class="meses">${ms.map(m=>`<button data-mes="${m}" class="${m===MES?'on':''}">${nomeMes(m)}${m===mesAtual()?' •':''}</button>`).join('')}</div>`}
@@ -951,3 +952,99 @@ function formNota(){const E=(NF&&NF.entidades||[]).filter(e=>e.ativo);if(E.lengt
    g('#fnf').onsubmit=async e=>{e.preventDefault();const itens=[...w.querySelectorAll('#nIt .lin')].map(l=>({nome:l.querySelector('.iN').value.trim(),ncm:l.querySelector('.iNcm').value.replace(/\D/g,''),qtd:Number(l.querySelector('.iQ').value),valor_unit:Number(l.querySelector('.iV').value)})).filter(i=>i.nome&&i.qtd>0);
     const d=await rpc('mvt_admin_nf_nova',{p_sessao:S(),p_dados:{natureza:g('#nNat').value,emitente_id:g('#nEm').value,destinatario_id:g('#nDe').value,valor:g('#nVal').value||null,itens,descricao:g('#nDs').value,vencimento:g('#nVc').value}});
     if(d.erro){g('#nMsg').textContent=d.erro;return}w.remove();telaNotas()}})}
+
+// ---------- Contratos (assinatura no próprio app) ----------
+let CTR=null;
+const CST={rascunho:['Rascunho','y'],aguardando:['Aguardando assinatura','y'],assinado:['Assinado',''],cancelado:['Cancelado','off']};
+const dataHoraBR=d=>d?new Date(d).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+function mdCtr(t){const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[A CONFIRMAR([^\]]*)\]/g,'<mark>[A CONFIRMAR$1]</mark>');
+  return String(t||'').split(/\n{2,}/).map(b=>{b=b.trim();if(!b)return '';
+    if(b.startsWith('# '))return `<h1 class="ctr-t">${inl(b.slice(2))}</h1>`;
+    if(b.startsWith('## '))return `<h3 class="ctr-h">${inl(b.slice(3))}</h3>`;
+    const ls=b.split('\n');
+    if(ls.every(l=>/^- /.test(l)))return '<ul>'+ls.map(l=>`<li>${inl(l.slice(2))}</li>`).join('')+'</ul>';
+    if(ls.every(l=>/^\d+\. /.test(l)))return '<ol>'+ls.map(l=>`<li>${inl(l.replace(/^\d+\. /,''))}</li>`).join('')+'</ol>';
+    return `<p>${ls.map(inl).join('<br>')}</p>`}).join('')}
+async function sha256hex(t){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(_){return null}}
+async function telaContratos(){
+  $('#app').innerHTML='<div class="card"><p class="sub">Carregando contratos…</p></div>';
+  const r=await rpc('mvt_contratos_listar',{p_sessao:S()});if(r.erro){vazio(esc(r.erro));return}CTR=r;
+  const adm=D.eu.papel==='admin';const L=r.contratos||[];
+  const linha=c=>{const st=CST[c.status]||[c.status,''];const eu=c.partes.find(p=>p.eu);const falta=c.partes.filter(p=>!p.assinado_em).length;
+    const meu=eu&&c.status==='aguardando'&&!eu.assinado_em;
+    return `<tr class="clic" data-ctr="${c.id}"><td><b>${esc(c.titulo)}</b><small>${c.maquinas.length} máquina${c.maquinas.length===1?'':'s'}${c.versao>1?' · versão '+c.versao:''}${adm&&c.pendencias?` · <span style="color:#E23A2D">${c.pendencias} campo(s) a confirmar</span>`:''}</small></td>
+    <td>${c.partes.filter(p=>p.papel==='parte').map(p=>esc(p.nome)).join(', ')}</td>
+    <td><span class="st ${st[1]}">${st[0]}</span><small>${meu?'<b style="color:#E23A2D">falta a sua assinatura</b>':c.status==='aguardando'?falta+' assinatura(s) faltando':c.status==='assinado'?dataBR(c.concluido_em):''}</small></td></tr>`};
+  $('#app').innerHTML=`<div class="card"><h2>Contratos${adm?'<button class="btn acao" id="novoC">+ Novo contrato</button>':''}</h2>
+   <p class="sub" style="margin-bottom:10px">${adm?'Rascunhos só você vê. Ao <b>liberar para assinatura</b>, cada pessoa recebe um aviso por e-mail e assina aqui no app, com um código enviado ao e-mail dela.':'Os acordos das suas máquinas com a MV Toy. Toque para ler, assinar e salvar em PDF.'}</p>
+   ${L.length?`<div class="wrap"><table><tr><th>Contrato</th><th>Com</th><th>Situação</th></tr>${L.map(linha).join('')}</table></div>`:'<p class="sub">Nenhum contrato por aqui ainda.</p>'}</div>`;
+  if(adm)$('#novoC').onclick=()=>formContrato(null)}
+document.addEventListener('click',e=>{const tr=e.target.closest('tr[data-ctr]');if(tr)location.hash='c/'+tr.dataset.ctr});
+async function telaContrato(id){
+  $('#app').innerHTML='<div class="card"><p class="sub">Abrindo contrato…</p></div>';
+  const c=await rpc('mvt_contrato_ver',{p_sessao:S(),p_id:id,p_ua:navigator.userAgent});if(c.erro){vazio(esc(c.erro)+' <a href="#contratos">Voltar</a>');return}
+  const adm=D.eu.papel==='admin';const st=CST[c.status]||[c.status,''];const eu=c.partes.find(p=>p.eu);
+  const conf=c.hash?await sha256hex(c.texto):null;const integro=c.hash&&conf===c.hash;
+  const regs=c.partes.map(p=>`<div class="ctr-ass ${p.assinado_em?'ok':''}"><b>${p.papel==='mvtoy'?'MV TOY DIVERSÕES LTDA':'Parte'}</b> · ${esc(p.nome)}<br>
+    ${p.assinado_em?`Assinado por <b>${esc(p.nome_assinado)}</b>${p.documento?' · documento '+esc(p.documento):''}<br>em ${dataHoraBR(p.assinado_em)} · IP ${esc(p.ip||'não registrado')} · confirmado por código no e-mail`:'<i>Aguardando assinatura</i>'}</div>`).join('');
+  const bts=[];
+  if(eu&&c.status==='aguardando'&&!eu.assinado_em)bts.push('<button class="btn" id="cAss">Assinar este contrato</button>');
+  if(c.status!=='rascunho')bts.push('<button class="btn s" id="cPdf">Salvar em PDF / imprimir</button>');
+  if(adm&&c.status==='rascunho')bts.push('<button class="btn s" id="cEd">Editar</button><button class="btn" id="cLib">Liberar para assinatura</button>');
+  if(adm&&c.status==='aguardando')bts.push('<button class="btn s" id="cRas">Voltar para rascunho</button>');
+  if(adm&&['rascunho','aguardando'].includes(c.status))bts.push('<button class="btn d" id="cCan">Cancelar</button>');
+  if(adm&&['assinado','cancelado'].includes(c.status))bts.push('<button class="btn s" id="cNv">Criar nova versão</button>');
+  $('#app').innerHTML=`<a class="voltar" href="#contratos">← Contratos</a>
+   <div class="card no-print"><h2>${esc(c.titulo)} <span class="st ${st[1]}" style="font-size:12px">${st[0]}</span></h2>
+    ${adm&&c.pendencias?`<p class="sub" style="color:#E23A2D;margin:6px 0">Ainda há <b>${c.pendencias}</b> campo(s) [A CONFIRMAR] no texto. Edite e preencha antes de liberar.</p>`:''}
+    ${adm&&c.obs?`<p class="sub">${esc(c.obs)}</p>`:''}
+    <div class="bts" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${bts.join('')}</div><div class="msg" id="cMsg"></div></div>
+   <div class="card ctr-doc">${mdCtr(c.texto)}
+    <h3 class="ctr-h">Registro de Assinaturas</h3>${regs}
+    ${c.hash?`<p class="ctr-hash">Código de integridade do texto (SHA-256): ${esc(c.hash)}<br>${integro?'✔ Conferido neste aparelho: o texto acima é exatamente o texto liberado para assinatura.':conf?'✖ ATENÇÃO: o texto exibido não confere com o código de integridade.':''}</p>`:''}
+    ${c.eventos&&c.eventos.length?`<details class="no-print"><summary class="sub">Histórico do contrato</summary><table>${c.eventos.map(e=>`<tr><td>${dataHoraBR(e.em)}</td><td>${esc(e.evento.replace('_',' '))}</td><td>${esc(e.nome||'')}</td></tr>`).join('')}</table></details>`:''}</div>`;
+  const on=(s,f)=>{const b=$(s);if(b)b.onclick=f};const msg=t=>{$('#cMsg').textContent=t};
+  on('#cPdf',()=>window.print());
+  on('#cAss',()=>assinarContrato(c));
+  on('#cEd',()=>formContrato(c));
+  const acao=async(a,pergunta)=>{if(pergunta&&!confirm(pergunta))return;msg('Aguarde…');const r=await rpc('mvt_admin_contrato_acao',{p_sessao:S(),p_id:c.id,p_acao:a});if(r.erro){msg(r.erro);return}
+    if(a==='nova_versao'){location.hash='contratos';return}telaContrato(c.id)};
+  on('#cLib',()=>acao('liberar','Liberar para assinatura? Depois disso o texto fica travado e cada pessoa recebe um aviso por e-mail.'));
+  on('#cRas',()=>acao('rascunho','Voltar para rascunho? O aviso já enviado deixa de valer.'));
+  on('#cCan',()=>acao('cancelar','Cancelar este contrato? Ele fica guardado como cancelado.'));
+  on('#cNv',()=>acao('nova_versao','Criar uma nova versão em rascunho, com o mesmo texto?'))}
+function assinarContrato(c){
+  modal(`<h3>Assinar contrato</h3><form class="form" id="fs">
+   <p class="sub">${esc(c.titulo)}</p>
+   <label class="chk"><input type="checkbox" id="sLi" required> Li todo o contrato e concordo com ele.</label>
+   <div><label>Seu nome completo</label><input id="sNome" required autocomplete="name"></div>
+   <div><label>Seu CPF${c.partes.find(p=>p.eu&&p.papel==='mvtoy')?' (ou o CNPJ da MV Toy)':''}</label><input id="sDoc" required inputmode="numeric" placeholder="000.000.000-00"></div>
+   <div class="lin"><div><label>Código do e-mail</label><input id="sCod" inputmode="numeric" maxlength="6" placeholder="6 números"></div>
+   <div style="align-self:end"><button type="button" class="btn s" id="sPed">Enviar código</button></div></div>
+   <p class="sub" style="font-size:12px">A assinatura vale como assinatura eletrônica (MP 2.200-2/2001, art. 10, § 2º). Ficam registrados data, hora, IP, aparelho e o código de integridade do texto.</p>
+   <div class="msg" id="sMsg"></div><div class="bts"><button type="button" class="btn s" data-fechar>Voltar</button><button class="btn">Assinar</button></div></form>`,w=>{
+   const g=s=>w.querySelector(s);
+   g('#sPed').onclick=async()=>{g('#sMsg').textContent='Enviando código…';const r=await rpc('mvt_contrato_pedir_codigo',{p_sessao:S(),p_id:c.id});
+     g('#sMsg').textContent=r.erro||`Código enviado para ${r.email}. Ele vale por 15 minutos.`};
+   g('#fs').onsubmit=async e=>{e.preventDefault();if(!g('#sCod').value){g('#sMsg').textContent='Toque em "Enviar código" e digite o código que chegou no seu e-mail.';return}
+     g('#sMsg').textContent='Assinando…';
+     const r=await rpc('mvt_contrato_assinar',{p_sessao:S(),p_id:c.id,p_nome:g('#sNome').value,p_documento:g('#sDoc').value,p_codigo:g('#sCod').value,p_hash:c.hash,p_ua:navigator.userAgent});
+     if(r.erro){g('#sMsg').textContent=r.erro;return}w.remove();aviso('Contrato assinado. Obrigado!');telaContrato(c.id)}})}
+async function formContrato(c){if(!CTR||!CTR.acessos){const r=await rpc('mvt_contratos_listar',{p_sessao:S()});if(!r.erro)CTR=r}const novo=!c;c=c||{titulo:'',sociedade:'',maquinas:[],texto:'',obs:'',partes:[]};
+  const A=(CTR&&CTR.acessos)||[];const M=(CTR&&CTR.maquinas)||D.maquinas;
+  const partes=c.partes.filter(p=>p.papel==='parte').map(p=>p.acesso_id);const mv=(c.partes.find(p=>p.papel==='mvtoy')||{}).acesso_id||D.eu.id;
+  modal(`<h3>${novo?'Novo contrato':'Editar contrato'}</h3><form class="form" id="fc">
+   <div><label>Título</label><input id="cT" required value="${esc(c.titulo)}"></div>
+   <div class="lin"><div><label>Sociedade (nome curto)</label><input id="cS" value="${esc(c.sociedade||'')}"></div>
+   <div><label>Assina pela MV Toy</label><select id="cMv">${A.filter(a=>['admin','socio'].includes(a.papel)).map(a=>`<option value="${a.id}" ${a.id===mv?'selected':''}>${esc(a.nome)}</option>`).join('')}</select></div></div>
+   <div><label>Quem assina do outro lado</label><div class="maqs">${A.filter(a=>a.id!==mv).map(a=>`<label><input type="checkbox" name="pt" value="${a.id}" ${partes.includes(a.id)?'checked':''}><span><b>${esc(a.nome)}</b> ${PAPEIS[a.papel]||''}</span></label>`).join('')}</div></div>
+   <div><label>Máquinas do contrato</label><div class="maqs">${M.map(m=>`<label><input type="checkbox" name="mq" value="${m.codigo}" ${c.maquinas.includes(m.codigo)?'checked':''}><span><b>${m.codigo}</b> ${esc(m.tipo||'')} · ${esc(m.ponto||'')}</span></label>`).join('')}</div></div>
+   <div><label>Texto do contrato</label><textarea id="cX" rows="16" required style="font-family:monospace;font-size:13px">${esc(c.texto)}</textarea>
+    <small class="sub"># título · ## cláusula · **negrito** · "- " lista. Deixe [A CONFIRMAR] onde faltar dado: o app não deixa liberar enquanto houver.</small></div>
+   <div><label>Observação interna (só você vê)</label><input id="cO" value="${esc(c.obs||'')}"></div>
+   <div class="msg" id="cFm"></div><div class="bts"><button type="button" class="btn s" data-fechar>Cancelar</button><button class="btn">Salvar rascunho</button></div></form>`,w=>{
+   const g=s=>w.querySelector(s);
+   g('#fc').onsubmit=async e=>{e.preventDefault();g('#cFm').textContent='Salvando…';
+     const r=await rpc('mvt_admin_contrato_salvar',{p_sessao:S(),p_dados:{id:c.id||null,titulo:g('#cT').value,sociedade:g('#cS').value,texto:g('#cX').value,obs:g('#cO').value,mvtoy:g('#cMv').value,
+       partes:[...w.querySelectorAll('input[name=pt]:checked')].map(i=>i.value),maquinas:[...w.querySelectorAll('input[name=mq]:checked')].map(i=>i.value)}});
+     if(r.erro){g('#cFm').textContent=r.erro;return}w.remove();CTR=null;if(location.hash==='#c/'+r.id)telaContrato(r.id);else location.hash='c/'+r.id}})}
