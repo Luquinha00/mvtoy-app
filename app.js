@@ -3,7 +3,7 @@ const URL_SB='https://koxormltidkmdwxgqbsm.supabase.co', KEY='sb_publishable_J7P
 const SESS='mvt_sess';
 const MESES_N=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const PAPEIS={admin:'Franqueador',socio:'Sócio',franqueado:'Franqueado',investidor:'Investidor',reabastecedor:'Reabastecedor',cliente_telemetria:'Cliente Telemetria',financeiro:'Financeiro'};
-const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Contabilidade','Pessoal e diárias','Veículo e deslocamento','Marcas e registro','Compra de máquinas','Outras saídas'];
+const CAT_SAIDA=['Prêmios e pelúcias','Aluguel ou comissão do ponto','Manutenção e peças','Frete e deslocamento','Energia','Taxas de pagamento','Telemetria e internet','Royalties','Repasse ao investidor','Impostos','Contabilidade','Pessoal e diárias','Veículo e deslocamento','Marcas e registro','Compra de máquinas','Operação (quem cuida)','Outras saídas'];
 const CAT_ENTRADA=['Venda de máquina ou peça','Aporte','Reembolso','Outras entradas'];
 const STATUS=['Ativa','Manutenção','Parada','Em estoque'];
 const PAGTO=[['pix','Pix','#4A37B5'],['debito','Débito','#52C4EA'],['credito','Crédito','#FFC61C'],['dinheiro','Dinheiro','#14653A'],['remoto','Remoto','#E23A2D']];
@@ -47,6 +47,8 @@ const semPremio=m=>!(m.itens&&m.itens.length)&&(!m.premio||/sem pr/i.test(m.prem
 const descItens=m=>(m.itens||[]).map(i=>`${String(num(i.qtd)).replace('.',',')}× ${esc(i.nome)}${i.custo!=null&&D.pode.dinheiro?' ('+brl(i.custo)+')':''}`).join(' + ');
 // Taxas da maquininha: débito 0,99% e crédito 2,99% (tabela do Lucas, 23/11/2026); Pix 0,5% (conciliação real PagBank: R$ 10 → R$ 9,95) [VALIDAR].
 const TAXA={debito:0.0099,credito:0.0299,pix:0.005};
+// Comissão de operação (regra do Lucas, 30/11/2026): 10% do faturamento para quem cuida da máquina (reposição, limpeza, recolhimento). Lançamento 'Operação (quem cuida)' da máquina no mês substitui o cálculo.
+const OPER_PCT=0.10, CAT_OPER='Operação (quem cuida)';
 // Custos do local (ex.: internet do KM 58) divididos entre as máquinas ativas daquele ponto no mês
 const fimMes=mes=>{const d=new Date(mes+'T12:00:00');d.setMonth(d.getMonth()+1);d.setDate(0);return d.toISOString().slice(0,10)};
 const doLocal=(m,c)=>c&&c.codigo?m.codigo===c.codigo:c&&c.local_id?m.local_id===c.local_id:String(m.ponto||'').toLowerCase().startsWith(String((c&&c.prefixo)||c||'').toLowerCase());
@@ -65,15 +67,16 @@ function lucro(m,mes){const rec=receita(m,mes);if(rec===null)return null;const l
   let custoP=sm&&num(sm.qtd)>0?(sm.sem_custo?null:num(sm.custo)):semPremio(m)?0:(ps&&cp!==null?ps.qtd*cp:(lancPremio||null));
   const pagaCom=lm.filter(x=>x.tipo==='saida'&&x.categoria===CAT_COM).reduce((s,x)=>s+num(x.valor),0);
   const devida=rec*num(m.comissao_pct)/100+num(m.comissao_fixa),com=pagaCom>0?pagaCom:devida;
-  const outras=lm.filter(x=>x.tipo==='saida'&&x.categoria!==CAT_COM&&x.categoria!==CAT_PREMIO).reduce((s,x)=>s+num(x.valor),0);
+  const operLanc=lm.filter(x=>x.tipo==='saida'&&x.categoria===CAT_OPER).reduce((s,x)=>s+num(x.valor),0),oper=operLanc>0?operLanc:Math.round(rec*OPER_PCT*100)/100;
+  const outras=lm.filter(x=>x.tipo==='saida'&&x.categoria!==CAT_COM&&x.categoria!==CAT_PREMIO&&x.categoria!==CAT_OPER).reduce((s,x)=>s+num(x.valor),0);
   const taxaLanc=lm.some(x=>x.tipo==='saida'&&x.categoria==='Taxas de pagamento');
   const loc=custoLocal(m,mes);
   const taxa=taxaLanc||!l?0:Math.round((num(l.debito)*TAXA.debito+num(l.credito)*TAXA.credito+num(l.pix)*TAXA.pix)*100)/100;
   const ent=lm.filter(x=>x.tipo==='entrada').reduce((s,x)=>s+num(x.valor),0);
   const impLanc=lm.some(x=>x.tipo==='saida'&&x.categoria==='Impostos');const fx=fiscalDe(m);
   const imp=impLanc||!fx?0:Math.round(rec*num(fx.aliq_maquinas)*100)/100;
-  return {imp,impTxt:fx?(REGIME_TXT[fx.regime]||fx.regime)+(fx.regime==='mei'?' · DAS fixo':' · '+(num(fx.aliq_maquinas)*100).toFixed(2).replace('.',',')+'%'):'',rec,eletr:l?num(l.faturamento)-num(l.dinheiro):0,dinTel:l?num(l.dinheiro):null,dinCont:cont,ps,cp,custoP,devida,pagaCom,com,outras,ent,taxa,local:loc.v,localDet:loc.det,
-    lucro:rec-(custoP||0)-com-outras-taxa-loc.v-imp+ent,semCusto:custoP===null,semComissao:!num(m.comissao_pct)&&!num(m.comissao_fixa)&&!pagaCom}}
+  return {imp,impTxt:fx?(REGIME_TXT[fx.regime]||fx.regime)+(fx.regime==='mei'?' · DAS fixo':' · '+(num(fx.aliq_maquinas)*100).toFixed(2).replace('.',',')+'%'):'',rec,eletr:l?num(l.faturamento)-num(l.dinheiro):0,dinTel:l?num(l.dinheiro):null,dinCont:cont,ps,cp,custoP,devida,pagaCom,com,outras,ent,taxa,oper,operPaga:operLanc>0,local:loc.v,localDet:loc.det,
+    lucro:rec-(custoP||0)-com-oper-outras-taxa-loc.v-imp+ent,semCusto:custoP===null,semComissao:!num(m.comissao_pct)&&!num(m.comissao_fixa)&&!pagaCom}}
 function lucroRede(mes){let t=0,rec=0,falta=0;D.maquinas.forEach(m=>{const x=lucro(m,mes);if(x){t+=x.lucro;rec+=x.rec;if(x.semCusto)falta++}});
   const ger=lancMes(mes).filter(l=>!l.codigo&&!FORA_RESULTADO.includes(l.categoria));t+=ger.filter(l=>l.tipo==='entrada').reduce((s,l)=>s+num(l.valor),0)-ger.filter(l=>l.tipo==='saida').reduce((s,l)=>s+num(l.valor),0);
   return {lucro:t,rec,falta}}
@@ -327,7 +330,8 @@ function linhasLucro(x){const L=(t,v,cl,sub)=>`<tr><td>${t}${sub?`<small>${sub}<
   ${L('<b>Receita</b>','<b>'+brl(x.rec)+'</b>')}
   ${L('− Prêmios que saíram (produtos)',x.custoP===null?'<span class="st y">falta custo</span>':brl(x.custoP),'color:var(--rt)',x.ps?`${x.ps.qtd} un. (${x.ps.fonte})${x.cp!==null?' × '+brl(x.cp):''}`:'sem contagem de prêmios')}
   ${L('− Comissão / aluguel do ponto',brl(x.com),'color:var(--rt)',x.pagaCom?`paga (devida pelo combinado: ${brl(x.devida)})`:x.devida?'devida pelo combinado (ainda não lançada como paga)':'comissão não cadastrada')}
-  ${x.taxa?L('− Taxa da maquininha',brl(x.taxa),'color:var(--rt)','débito 0,99% · crédito 2,99% sobre o que entrou no cartão'):''}
+  ${x.oper?L('− Operação (quem cuida da máquina)',brl(x.oper),'color:var(--rt)',x.operPaga?'paga':'10% do faturamento: reposição, limpeza e recolhimento'):''}
+  ${x.taxa?L('− Taxa da maquininha',brl(x.taxa),'color:var(--rt)','débito 0,99% · crédito 2,99% · Pix 0,5%'):''}
   ${x.local?L('− Custos fixos (local e máquina)',brl(x.local),'color:var(--rt)',esc(x.localDet)):''}
   ${x.imp?L('− Imposto estimado',brl(x.imp),'color:var(--rt)',esc(x.impTxt)):''}
   ${x.outras?L('− Outras despesas da máquina',brl(x.outras),'color:var(--rt)'):''}${x.ent?L('+ Outras entradas',brl(x.ent),'color:var(--vd)'):''}
@@ -414,21 +418,21 @@ function telaFinanceiro(){const c=contas(MES);const lm=lancMes(MES);const LR=luc
   {const tem=new Set(xs.map(o=>o.m.codigo));
    const sem=D.maquinas.filter(m=>!tem.has(m.codigo)&&m.status!=='Em estoque'&&(MES===mesAtual()||(m.leituras||[]).some(l=>String(l.mes).slice(0,10)<=MES))).sort((a,b)=>a.codigo.localeCompare(b.codigo))
      .map(m=>{const loc=custoLocal(m,MES);const al=num(m.comissao_fixa);return {m,al,loc:loc.v,det:loc.det,lucro:-(al+loc.v)}});
-   const T={rec:0,com:0,loc:0,tx:0,out:0,luc:0};
-   xs.forEach(({x})=>{T.rec+=x.rec;T.com+=x.com;T.loc+=x.local;T.tx+=x.taxa+x.imp;T.out+=(x.custoP||0)+x.outras-x.ent;T.luc+=x.lucro});
+   const T={rec:0,com:0,op:0,loc:0,tx:0,out:0,luc:0};
+   xs.forEach(({x})=>{T.rec+=x.rec;T.com+=x.com;T.op+=x.oper;T.loc+=x.local;T.tx+=x.taxa+x.imp;T.out+=(x.custoP||0)+x.outras-x.ent;T.luc+=x.lucro});
    sem.forEach(o=>{T.com+=o.al;T.loc+=o.loc;T.luc+=o.lucro});
    const cor=v=>`color:${v>=0?'var(--vd)':'var(--rt)'}`,neg=v=>v?'− '+brl0(v):'—';
    h+=`<div class="card"><h2>Ganho real por máquina · ${nomeMes(MES)} ${parcial()}<button class="btn s acao" id="csv">Baixar planilha</button></h2>
-    <div class="wrap"><table class="lpm"><tr><th>Máquina</th><th class="r">Receita</th><th class="r">Aluguel / comissão</th><th class="r cj">Sistema e internet</th><th class="r cj">Taxas e impostos</th><th class="r cj">Pelúcias e outras</th><th class="r">Ganho real</th></tr>`+
+    <div class="wrap"><table class="lpm"><tr><th>Máquina</th><th class="r">Receita</th><th class="r">Aluguel / comissão</th><th class="r cj">Operação 10%</th><th class="r cj">Sistema e internet</th><th class="r cj">Taxas e impostos</th><th class="r cj">Pelúcias e outras</th><th class="r">Ganho real</th></tr>`+
     xs.sort((a,b)=>b.x.lucro-a.x.lucro).map(({m,x})=>`<tr class="clic" data-cod="${m.codigo}"><td><span class="mvt">${m.codigo}</span><small>${esc(m.ponto)}</small></td><td class="r">${brl0(x.rec)}</td>
      <td class="r">${neg(x.com)}<small>${num(m.comissao_fixa)?brl0(m.comissao_fixa)+' fixo':num(m.comissao_pct)?String(num(m.comissao_pct)).replace('.',',')+'%':''}</small></td>
-     <td class="r cj" title="${esc(x.localDet)}">${neg(x.local)}</td><td class="r cj">${neg(x.taxa+x.imp)}</td>
+     <td class="r cj">${neg(x.oper)}</td><td class="r cj" title="${esc(x.localDet)}">${neg(x.local)}</td><td class="r cj">${neg(x.taxa+x.imp)}</td>
      <td class="r cj">${x.custoP===null?'<span class="st y">?</span>':neg((x.custoP||0)+x.outras-x.ent)}</td>
      <td class="r" style="${cor(x.lucro)}"><b>${brl0(x.lucro)}</b></td></tr>`).join('')+
     sem.map(o=>`<tr class="clic sem-v" data-cod="${o.m.codigo}"><td><span class="mvt">${o.m.codigo}</span><small>${esc(o.m.ponto)} · <span class="st y">sem venda em ${nomeMes(MES)}</span></small><small>${telDe(o.m)}</small></td><td class="r">—</td>
-     <td class="r">${neg(o.al)}</td><td class="r cj" title="${esc(o.det)}">${neg(o.loc)}</td><td class="r cj">—</td><td class="r cj">—</td><td class="r" style="${cor(o.lucro)}"><b>${brl0(o.lucro)}</b></td></tr>`).join('')+
-    `<tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl0(T.rec)}</b></td><td class="r"><b>${neg(T.com)}</b></td><td class="r cj"><b>${neg(T.loc)}</b></td><td class="r cj"><b>${neg(T.tx)}</b></td><td class="r cj"><b>${neg(T.out)}</b></td><td class="r" style="${cor(T.luc)}"><b>${brl0(T.luc)}</b></td></tr></table></div>
-    <p class="mini" style="margin-top:6px">Ganho real = receita − aluguel ou comissão do ponto − sistema (telemetria) e internet do local (dividida entre as máquinas do ponto) − taxas da maquininha (débito 0,99% · crédito 2,99% · Pix 0,5%) e impostos − pelúcias e outras despesas. Máquina sem venda no mês ainda paga aluguel e sistema. Passe o mouse em “Sistema e internet” para ver o detalhe.</p></div>`}
+     <td class="r">${neg(o.al)}</td><td class="r cj">—</td><td class="r cj" title="${esc(o.det)}">${neg(o.loc)}</td><td class="r cj">—</td><td class="r cj">—</td><td class="r" style="${cor(o.lucro)}"><b>${brl0(o.lucro)}</b></td></tr>`).join('')+
+    `<tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl0(T.rec)}</b></td><td class="r"><b>${neg(T.com)}</b></td><td class="r cj"><b>${neg(T.op)}</b></td><td class="r cj"><b>${neg(T.loc)}</b></td><td class="r cj"><b>${neg(T.tx)}</b></td><td class="r cj"><b>${neg(T.out)}</b></td><td class="r" style="${cor(T.luc)}"><b>${brl0(T.luc)}</b></td></tr></table></div>
+    <p class="mini" style="margin-top:6px">Ganho real = receita − aluguel ou comissão do ponto − operação de 10% para quem cuida da máquina − sistema (telemetria) e internet do local (dividida entre as máquinas do ponto) − taxas da maquininha (débito 0,99% · crédito 2,99% · Pix 0,5%) e impostos − pelúcias e outras despesas. Máquina sem venda no mês ainda paga aluguel e sistema. Passe o mouse em “Sistema e internet” para ver o detalhe.</p></div>`}
   h+=`<div class="card"><h2>Lançamentos · ${nomeMes(MES)}${D.pode.lancar?'<button class="btn acao" id="novoL">+ Novo lançamento</button>':''}</h2>${tabelaLanc(lm,true)}</div>`;
   const prev=D.lancamentos.filter(l=>l.status==='previsto').sort((a,b)=>String(a.data).localeCompare(String(b.data)));
   if(prev.length)h+=`<div class="card"><h2>Contas a pagar (todos os meses)</h2>${tabelaLanc(prev,true)}</div>`;
