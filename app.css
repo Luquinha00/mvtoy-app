@@ -175,3 +175,9 @@ nav.tabs a svg{flex:none}
  body.com-sb .top .sair:hover{background:rgba(255,255,255,.25)}
 }
 .lpm tr.tot td{border-top:2px solid var(--ln);background:var(--lav)}.lpm td small{display:block}
+.seg{display:inline-flex;background:var(--lav);border-radius:12px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:9px;font:inherit;font-size:13px;color:var(--mar);cursor:pointer}
+.seg button.on{background:#fff;font-weight:700;box-shadow:0 1px 4px rgba(33,28,94,.12)}
+table.cp tr.atras td{background:#FFF4F4}
+table.cp td small a{color:var(--roxo)}
+#cpMes,#cpQ{padding:8px 12px;border:1px solid var(--ln);border-radius:12px;font:inherit;font-size:13.5px;background:#fff;color:var(--mar)}

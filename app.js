@@ -45,8 +45,8 @@ function custoPremio(m){if(m.itens&&m.itens.length){if(m.itens.some(i=>i.custo==
   if(m.custo_premio!=null)return num(m.custo_premio);const c=D.estoque&&D.estoque.custos;return c&&m.premio&&c[m.premio]!=null?num(c[m.premio]):null}
 const semPremio=m=>!(m.itens&&m.itens.length)&&(!m.premio||/sem pr/i.test(m.premio));
 const descItens=m=>(m.itens||[]).map(i=>`${String(num(i.qtd)).replace('.',',')}× ${esc(i.nome)}${i.custo!=null&&D.pode.dinheiro?' ('+brl(i.custo)+')':''}`).join(' + ');
-// Taxas da maquininha (tabela do Lucas, 23/11/2026): débito 0,99% · crédito à vista 2,99%. Pix sem taxa [VALIDAR].
-const TAXA={debito:0.0099,credito:0.0299,pix:0};
+// Taxas da maquininha: débito 0,99% e crédito 2,99% (tabela do Lucas, 23/11/2026); Pix 0,5% (conciliação real PagBank: R$ 10 → R$ 9,95) [VALIDAR].
+const TAXA={debito:0.0099,credito:0.0299,pix:0.005};
 // Custos do local (ex.: internet do KM 58) divididos entre as máquinas ativas daquele ponto no mês
 const fimMes=mes=>{const d=new Date(mes+'T12:00:00');d.setMonth(d.getMonth()+1);d.setDate(0);return d.toISOString().slice(0,10)};
 const doLocal=(m,c)=>c&&c.codigo?m.codigo===c.codigo:c&&c.local_id?m.local_id===c.local_id:String(m.ponto||'').toLowerCase().startsWith(String((c&&c.prefixo)||c||'').toLowerCase());
@@ -148,7 +148,7 @@ async function carregar(manterMes){
 function vazio(msg){$('#app').innerHTML=`<div class="card empty"><img src="marca/mestrinho.png" alt=""><p>${msg}</p></div>`}
 
 // ---------- topo e navegação ----------
-const ICO={inicio:'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',maquinas:'M5 3h14v18H5zM9 7h6v5H9zM9 16h2',financeiro:'M3 6h18v12H3zM3 10h18M7 15h3',locais:'M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',visitas:'M4 5h16v16H4zM4 9h16M9 3v4M15 3v4M8 14l2 2 4-4',estoque:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',placas:'M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0M12 12v8',contratos:'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h6',notas:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',acessos:'M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0M12 7a3 3 0 1 0 0-6'};
+const ICO={contas:'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',inicio:'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',maquinas:'M5 3h14v18H5zM9 7h6v5H9zM9 16h2',financeiro:'M3 6h18v12H3zM3 10h18M7 15h3',locais:'M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',visitas:'M4 5h16v16H4zM4 9h16M9 3v4M15 3v4M8 14l2 2 4-4',estoque:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',placas:'M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0M12 12v8',contratos:'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h6',notas:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',acessos:'M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0M12 7a3 3 0 1 0 0-6'};
 const ico=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[k]||ICO.inicio}"/></svg>`;
 const SESS_ADM='mvt_sess_adm';
 function topo(){
@@ -156,7 +156,7 @@ function topo(){
   $('#who').innerHTML=`<button class="menu-bt" id="btnMenu" aria-label="Menu">☰</button><span class="who-t">Olá,<b>${esc(D.eu.nome)}</b><span class="badge">${PAPEIS[D.eu.papel]||esc(D.eu.papel)}</span></span><button class="sair" id="btnSair">${vc?'Voltar ao meu perfil':'Sair'}</button>`;
   $('#btnSair').onclick=vc?voltarPerfil:sair;
   const t=[['inicio','Início']];if(D.pode.dinheiro)t.push(['maquinas','Máquinas']);
-  if(D.pode.dinheiro)t.push(['financeiro','Financeiro']);if(D.pode.editar&&D.locais)t.push(['locais','Locais']);
+  if(D.pode.dinheiro)t.push(['financeiro','Financeiro']);if(['admin','financeiro'].includes(D.eu.papel))t.push(['contas','Contas a pagar']);if(D.pode.editar&&D.locais)t.push(['locais','Locais']);
   t.push(['visitas','Visitas']);if(D.pode.estoque)t.push(['estoque','Estoque']);if(D.pode.acessos||['franqueado','cliente_telemetria'].includes(D.eu.papel))t.push(['placas','Conecta']);t.push(['contratos','Contratos']);if(D.pode.acessos)t.push(['notas','Fiscal e notas']);if(D.pode.acessos)t.push(['acessos','Acessos']);
   const tabs=$('#tabs');tabs.style.display='';
   tabs.innerHTML=`<div class="sb-logo"><img src="marca/logo-h.png" alt="MV Toy"></div>`+t.map(([k,n])=>`<a href="#${k}" data-k="${k}">${ico(k)}<span>${n}</span></a>`).join('')
@@ -183,7 +183,8 @@ function rota(){if(!D)return;const h=decodeURIComponent(location.hash.slice(1))|
   if(h==='placas'&&!(D.pode.acessos||['franqueado','cliente_telemetria'].includes(D.eu.papel)))return telaInicio();
   if((h==='acessos'||h==='notas')&&!D.pode.acessos)return telaInicio();
   if(h==='locais'&&!(D.pode.editar&&D.locais))return telaInicio();
-  ({locais:telaLocais,inicio:telaInicio,maquinas:telaMaquinas,financeiro:telaFinanceiro,visitas:telaVisitas,estoque:telaEstoque,placas:telaPlacas,acessos:telaAcessos,notas:telaNotas,contratos:telaContratos}[h]||telaInicio)()}
+  if(h==='contas'&&!['admin','financeiro'].includes(D.eu.papel))return telaInicio();
+  ({locais:telaLocais,inicio:telaInicio,maquinas:telaMaquinas,financeiro:telaFinanceiro,visitas:telaVisitas,estoque:telaEstoque,placas:telaPlacas,acessos:telaAcessos,notas:telaNotas,contratos:telaContratos,contas:telaContas}[h]||telaInicio)()}
 window.addEventListener('hashchange',rota);
 function seletorMes(){const ms=mesesComDado().slice(-13);setTimeout(()=>document.querySelectorAll('.meses button.on').forEach(b=>b.scrollIntoView({block:'nearest',inline:'center'})),0);
   return `<div class="meses">${ms.map(m=>`<button data-mes="${m}" class="${m===MES?'on':''}">${nomeMes(m)}${m===mesAtual()?' •':''}</button>`).join('')}</div>`}
@@ -427,7 +428,7 @@ function telaFinanceiro(){const c=contas(MES);const lm=lancMes(MES);const LR=luc
     sem.map(o=>`<tr class="clic sem-v" data-cod="${o.m.codigo}"><td><span class="mvt">${o.m.codigo}</span><small>${esc(o.m.ponto)} · <span class="st y">sem venda em ${nomeMes(MES)}</span></small><small>${telDe(o.m)}</small></td><td class="r">—</td>
      <td class="r">${neg(o.al)}</td><td class="r cj" title="${esc(o.det)}">${neg(o.loc)}</td><td class="r cj">—</td><td class="r cj">—</td><td class="r" style="${cor(o.lucro)}"><b>${brl0(o.lucro)}</b></td></tr>`).join('')+
     `<tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl0(T.rec)}</b></td><td class="r"><b>${neg(T.com)}</b></td><td class="r cj"><b>${neg(T.loc)}</b></td><td class="r cj"><b>${neg(T.tx)}</b></td><td class="r cj"><b>${neg(T.out)}</b></td><td class="r" style="${cor(T.luc)}"><b>${brl0(T.luc)}</b></td></tr></table></div>
-    <p class="mini" style="margin-top:6px">Ganho real = receita − aluguel ou comissão do ponto − sistema (telemetria) e internet do local (dividida entre as máquinas do ponto) − taxas da maquininha e impostos − pelúcias e outras despesas. Máquina sem venda no mês ainda paga aluguel e sistema. Passe o mouse em “Sistema e internet” para ver o detalhe.</p></div>`}
+    <p class="mini" style="margin-top:6px">Ganho real = receita − aluguel ou comissão do ponto − sistema (telemetria) e internet do local (dividida entre as máquinas do ponto) − taxas da maquininha (débito 0,99% · crédito 2,99% · Pix 0,5%) e impostos − pelúcias e outras despesas. Máquina sem venda no mês ainda paga aluguel e sistema. Passe o mouse em “Sistema e internet” para ver o detalhe.</p></div>`}
   h+=`<div class="card"><h2>Lançamentos · ${nomeMes(MES)}${D.pode.lancar?'<button class="btn acao" id="novoL">+ Novo lançamento</button>':''}</h2>${tabelaLanc(lm,true)}</div>`;
   const prev=D.lancamentos.filter(l=>l.status==='previsto').sort((a,b)=>String(a.data).localeCompare(String(b.data)));
   if(prev.length)h+=`<div class="card"><h2>Contas a pagar (todos os meses)</h2>${tabelaLanc(prev,true)}</div>`;
@@ -1300,3 +1301,41 @@ function formAporte(a,L){a=a||{};
      if(r.erro){g('#apM').textContent=r.erro;return}w.remove();telaFinanceiro()};
    g('#fAp').onsubmit=e=>{e.preventDefault();go(false)};if(g('#apX'))g('#apX').onclick=()=>{if(confirm('Apagar este aporte?'))go(true)}})}
 const _telaFin2=telaFinanceiro;telaFinanceiro=function(){_telaFin2();cardInvestimentos($('#app'))};
+
+// ---------- Contas a pagar (Amanda): igual à planilha — vencimento, descrição, valor, situação, um toque para pagar (v47) ----------
+let CP={mes:null,st:'pend',q:''};
+function telaContas(){const hoje=hojeISO();const todos=D.lancamentos.filter(l=>l.tipo==='saida'||l.categoria==='Aporte');
+  const meses=[...new Set(todos.map(l=>String(l.data||l.competencia).slice(0,7)))].sort();
+  if(!CP.mes)CP.mes=hoje.slice(0,7);
+  const venc=l=>String(l.data||l.competencia).slice(0,10);
+  const pend=todos.filter(l=>l.status==='previsto');const atras=pend.filter(l=>venc(l)<hoje&&l.tipo==='saida');
+  const doMes=todos.filter(l=>CP.mes==='todos'||venc(l).slice(0,7)===CP.mes);
+  const sm=(a,f)=>a.filter(f).reduce((t,l)=>t+num(l.valor),0);
+  let ls_=doMes.filter(l=>CP.st==='todos'||(CP.st==='pend'?l.status==='previsto':l.status==='pago'));
+  if(CP.q){const q=CP.q.toLowerCase();ls_=ls_.filter(l=>(l.descricao+' '+l.categoria+' '+(l.codigo||'')).toLowerCase().includes(q))}
+  ls_.sort((a,b)=>venc(a).localeCompare(venc(b)));
+  const nm=m=>m==='todos'?'Todos os meses':nomeMes(m+'-01');
+  $('#app').innerHTML=`<div class="kpis">
+   <div class="kpi r"><div class="l">Atrasadas</div><div class="v">${brl(sm(atras,()=>1))}</div><div class="s">${atras.length} conta(s) vencida(s) sem baixa</div></div>
+   <div class="kpi"><div class="l">A pagar · ${nm(CP.mes)}</div><div class="v">${brl(sm(doMes,l=>l.status==='previsto'&&l.tipo==='saida'))}</div><div class="s">${doMes.filter(l=>l.status==='previsto'&&l.tipo==='saida').length} conta(s)</div></div>
+   <div class="kpi g"><div class="l">Pago · ${nm(CP.mes)}</div><div class="v">${brl(sm(doMes,l=>l.status==='pago'&&l.tipo==='saida'))}</div><div class="s">${doMes.filter(l=>l.status==='pago'&&l.tipo==='saida').length} conta(s)</div></div></div>
+   <div class="card"><h2>Contas a pagar<button class="btn acao" id="cpNovo">+ Conta</button></h2>
+   <div class="lin" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <select id="cpMes">${['todos',...meses].map(m=>`<option value="${m}" ${m===CP.mes?'selected':''}>${nm(m)}</option>`).join('')}</select>
+    <div class="seg">${[['pend','Pendentes'],['pago','Pagas'],['todos','Todas']].map(([k,n])=>`<button data-cpst="${k}" class="${CP.st===k?'on':''}">${n}</button>`).join('')}</div>
+    <input id="cpQ" placeholder="Buscar: aluguel, PagPlush, MVT-0001…" value="${esc(CP.q)}" style="flex:1;min-width:180px"></div>
+   ${ls_.length?`<div class="wrap"><table class="cp"><tr><th>Vencimento</th><th>Descrição</th><th class="cj">Tipo</th><th class="r">Valor</th><th>Situação</th><th></th></tr>`+ls_.map(l=>{const v=venc(l),at=l.status==='previsto'&&v<hoje;
+     return `<tr class="${at?'atras':''}"><td>${dataBR(v)}</td><td>${esc(String(l.descricao||'').replace(' [planilha grupo]',''))}<small>${l.codigo?`<a href="#m/${l.codigo}">${l.codigo}</a> · `:''}${l.tipo==='entrada'?'a receber':'MV Toy'}</small></td>
+     <td class="cj"><small>${esc(l.categoria)}</small></td><td class="r"><b>${brl(l.valor)}</b></td>
+     <td>${l.status==='pago'?'<span class="st">Pago</span>':at?'<span class="st off">Atrasada</span>':'<span class="st y">Pendente</span>'}</td>
+     <td class="r" style="white-space:nowrap">${l.status==='previsto'?`<button class="btn" data-baixa="${l.id}" style="padding:5px 12px">${l.tipo==='saida'?'Marcar pago':'Recebido'}</button>`:`<button class="lnk" data-desf="${l.id}">desfazer</button>`} <button class="lnk" data-elanc="${l.id}">editar</button></td></tr>`}).join('')+
+     `<tr class="tot"><td colspan="3"><b>Total da lista</b></td><td class="r"><b>${brl(sm(ls_,()=>1))}</b></td><td colspan="2"></td></tr></table></div>`
+    :`<p class="sub">Nada ${CP.st==='pend'?'pendente':CP.st==='pago'?'pago':''} em ${nm(CP.mes)}.</p>`}
+   <p class="mini" style="margin-top:8px">PagPlush: um boleto só com o total do mês (é o que se paga aqui). O R$ 60 por máquina que aparece no Financeiro é só a divisão para calcular o ganho de cada máquina.</p></div>`;
+  $('#cpMes').onchange=e=>{CP.mes=e.target.value;telaContas()};
+  $('#app').querySelectorAll('[data-cpst]').forEach(b=>b.onclick=()=>{CP.st=b.dataset.cpst;telaContas()});
+  $('#cpQ').oninput=e=>{CP.q=e.target.value;clearTimeout(window._cpT);window._cpT=setTimeout(()=>{telaContas();const i=$('#cpQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};
+  $('#cpNovo').onclick=()=>formLanc(null,null);
+  $('#app').querySelectorAll('[data-desf]').forEach(b=>b.onclick=async()=>{if(!confirm('Voltar esta conta para pendente?'))return;
+    const r=await rpc('mvt_lanc_baixa',{p_sessao:S(),p_id:b.dataset.desf,p_status:'previsto'});if(r.erro){alert(r.erro);return}
+    const l=D.lancamentos.find(x=>x.id===b.dataset.desf);if(l)l.status='previsto';telaContas()})}
