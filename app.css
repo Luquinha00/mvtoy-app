@@ -181,3 +181,10 @@ nav.tabs a svg{flex:none}
 table.cp tr.atras td{background:#FFF4F4}
 table.cp td small a{color:var(--roxo)}
 #cpMes,#cpQ{padding:8px 12px;border:1px solid var(--ln);border-radius:12px;font:inherit;font-size:13.5px;background:#fff;color:var(--mar)}
+.portal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.pcard{border:1px solid var(--ln);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px;background:#fff}
+.pcard .pt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pcard .ph{color:var(--roxo)}
+.pcard .pa{margin-top:auto;padding-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pcard .btn{padding:6px 12px;font-size:13px;text-decoration:none}
+a.btn{text-decoration:none;display:inline-block}
