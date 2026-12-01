@@ -382,7 +382,13 @@ function tabelaLanc(ls_,comMaq){if(!ls_.length)return '<p class="sub">Nenhum lan
     const pode=D.pode.editar||(D.pode.lancar&&l.meu);
     return `<tr><td>${dataBR(l.data)}${l.status==='previsto'?' <span class="st y">a pagar</span>':''}</td>${comMaq?`<td>${l.codigo?`<a class="mvt" href="#m/${l.codigo}">${l.codigo}</a>`:'<small>geral</small>'}</td>`:''}
     <td>${esc(l.categoria)}<small>${esc(l.descricao||'')}</small></td><td class="r" style="color:${l.tipo==='saida'?'var(--rt)':'var(--vd)'}">${l.tipo==='saida'?'− ':'+ '}${brl(l.valor)}</td>
-    <td class="r">${pode?`<button class="lnk" data-elanc="${l.id}">editar</button>`:''}</td></tr>`}).join('')+`</table></div>`}
+    <td class="r">${baixaOk()&&l.status==='previsto'?`<button class="btn s" data-baixa="${l.id}" style="padding:3px 10px;margin-right:6px">${l.tipo==='saida'?'Dar baixa (pago)':'Recebido'}</button>`:''}${pode?`<button class="lnk" data-elanc="${l.id}">editar</button>`:''}</td></tr>`}).join('')+`</table></div>`}
+const baixaOk=()=>['admin','financeiro'].includes(D.eu.papel)&&!ls.get(SESS_ADM);
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-baixa]');if(!b)return;const l=D.lancamentos.find(x=>x.id===b.dataset.baixa);
+  const dt=prompt(`Data do pagamento de ${l?brl(l.valor):''} (dd/mm/aaaa):`,new Date().toLocaleDateString('pt-BR'));if(dt===null)return;
+  const m=dt.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);const iso=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:hojeISO();
+  b.disabled=true;const r=await rpc('mvt_lanc_baixa',{p_sessao:S(),p_id:b.dataset.baixa,p_status:'pago',p_data:iso});if(r.erro){alert(r.erro);b.disabled=false;return}
+  if(l){l.status="pago";l.data=iso}rota()});
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-elanc]');if(b)formLanc(D.lancamentos.find(l=>l.id===b.dataset.elanc))});
 function telaFinanceiro(){const c=contas(MES);const lm=lancMes(MES);const LR=lucroRede(MES);
   const cats={};lm.filter(l=>l.tipo==='saida').forEach(l=>cats[l.categoria]=(cats[l.categoria]||0)+num(l.valor));
@@ -1270,12 +1276,15 @@ async function cardInvestimentos(root){const L=await rpc('mvt_investimentos',{p_
    <div class="wrap"><table><tr><th>Investidor</th><th class="r">Investido</th><th class="r">A aportar</th><th class="r">Já recebeu</th><th class="r">Falta recuperar</th><th class="r cj">Recuperado</th></tr>`+
    L.map((x,i)=>{const inv=num(x.investido),rec=num(x.recebido),pct=inv?Math.min(100,Math.round(rec/inv*100)):0;
     return `<tr class="clic" data-inv="${i}"><td><b>${esc(x.sociedade)}</b><small>${esc(x.maquinas||'')}</small></td><td class="r">${brl0(inv)}</td><td class="r">${num(x.pendente)?`<span style="color:var(--rt)">${brl0(x.pendente)}</span>`:'—'}</td>
-     <td class="r" style="color:var(--vd)">${brl0(rec)}</td><td class="r"><b>${brl0(Math.max(0,inv-rec))}</b></td><td class="r cj"><div class="bar"><i style="width:${pct}%;background:var(--vd)"></i></div><small>${pct}%</small></td></tr>
-     <tr class="inv-det" data-det="${i}" style="display:none"><td colspan="6"><table>${(x.aportes||[]).map(a=>`<tr ${ed?`class="clic" data-ap='${esc(JSON.stringify({...a,sociedade:x.sociedade}))}'`:''}><td>${a.data?dataBR(a.data):'<small>sem data</small>'}</td><td>${esc(a.descricao)}${a.obs?`<small>${esc(a.obs)}</small>`:''}</td><td>${a.status==='pendente'?'<span class="st y">a aportar</span>':'<span class="st g">aportado</span>'}</td><td class="r">${brl(a.valor)}</td></tr>`).join('')}</table></td></tr>`}).join('')+
+     <td class="r" style="color:var(--vd)">${brl0(rec)}</td><td class="r"><b>${/cota/i.test(x.sociedade)?'<small>sócio</small>':brl0(Math.max(0,inv-rec))}</b></td><td class="r cj"><div class="bar"><i style="width:${pct}%;background:var(--vd)"></i></div><small>${pct}%</small></td></tr>
+     <tr class="inv-det" data-det="${i}" style="display:none"><td colspan="6"><table>${(x.aportes||[]).map(a=>`<tr ${ed?`class="clic" data-ap='${esc(JSON.stringify({...a,sociedade:x.sociedade}))}'`:''}><td>${a.data?dataBR(a.data):'<small>sem data</small>'}</td><td>${esc(a.descricao)}${a.obs?`<small>${esc(a.obs)}</small>`:''}</td><td>${a.status==='pendente'?'<span class="st y">a aportar</span>':'<span class="st g">aportado</span>'}</td><td class="r">${brl(a.valor)}${ed&&a.status==='pendente'?` <button class="btn s" data-apbx="${a.id}" style="padding:3px 10px;margin-left:6px">Dar baixa</button>`:''}</td></tr>`).join('')}</table></td></tr>`}).join('')+
    (L.length>1?`<tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl0(T.i)}</b></td><td class="r"><b>${brl0(T.p)}</b></td><td class="r"><b>${brl0(T.r)}</b></td><td class="r"><b>${brl0(Math.max(0,T.i-T.r))}</b></td><td class="cj"></td></tr>`:'')+
    `</table></div><p class="mini" style="margin-top:6px">Investido = aportes já feitos. Já recebeu = repasses fechados no app (e ajustes do contrato). Toque no nome para ver cada aporte.</p>`;
   const ref=root.querySelector('.kpis');ref&&ref.nextSibling?root.insertBefore(box,ref.nextSibling):root.appendChild(box);
   box.querySelectorAll('[data-inv]').forEach(r=>r.onclick=()=>{const d=box.querySelector(`[data-det="${r.dataset.inv}"]`);d.style.display=d.style.display==='none'?'':'none'});
+  box.querySelectorAll('[data-apbx]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const dt=prompt('Data em que entrou (dd/mm/aaaa):',new Date().toLocaleDateString('pt-BR'));if(dt===null)return;
+    const m=dt.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);const iso=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:hojeISO();
+    const r=await rpc('mvt_aporte_baixa',{p_sessao:S(),p_id:b.dataset.apbx,p_status:'pago',p_data:iso});if(r.erro){alert(r.erro);return}telaFinanceiro()});
   if(ed){box.querySelector('#novoAp').onclick=()=>formAporte({sociedade:L[0].sociedade},L);
     box.querySelectorAll('[data-ap]').forEach(r=>r.onclick=e=>{e.stopPropagation();formAporte(JSON.parse(r.dataset.ap),L)})}}
 function formAporte(a,L){a=a||{};
